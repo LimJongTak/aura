@@ -36,9 +36,9 @@ export function Footer() {
           </nav>
         </div>
         <div className="mt-8 border-t border-border/70 pt-5">
-          <Link href="/admin" title="관리자 페이지" className="text-xs text-muted transition hover:text-foreground">
+          <p className="text-xs text-muted">
             Copyright&copy;Sunchon National University. All rights reserved
-          </Link>
+          </p>
         </div>
       </div>
     </footer>
