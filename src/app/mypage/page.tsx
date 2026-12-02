@@ -50,6 +50,7 @@ import type {
   StudentContact,
   StudentMileageSummary,
 } from "@/types/models";
+import { grantedProgramMileage } from "@/types/models";
 
 const CRITERION_TONE: Record<CriterionStatus, "success" | "danger" | "muted"> = {
   충족: "success",
@@ -177,7 +178,7 @@ function MyPageContent({ student, isPreview }: { student: Student; isPreview: bo
   const programPaidApps = programApps.filter((a) => a.status === "지급완료");
   const programPaidMileage = programPaidApps.reduce(
     (sum, a) =>
-      sum + (a.mileageGranted ? (programs[a.programId]?.sessions.find((s) => s.id === a.sessionId)?.mileage ?? 0) : 0),
+      sum + grantedProgramMileage(a, programs[a.programId]?.sessions.find((s) => s.id === a.sessionId)),
     0
   );
   const programInProgress = programApps.filter((a) => a.status === "신청" || a.status === "확정").length;

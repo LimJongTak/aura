@@ -710,6 +710,15 @@ export interface ProgramApplication {
   note?: string;
   mileageGranted?: boolean;
   mileageGrantedAt?: number;
+  /** 실제 지급한 점수 — 참여율 등에 따라 관리자가 회차 기본 점수와 다르게 줄 수 있다.
+   *  이 값이 생기기 전에 지급된 문서에는 없으므로, 없으면 회차 기본 점수로 본다. */
+  mileageGrantedAmount?: number;
+}
+
+/** 지급된 프로그램 마일리지 점수 — 지급 당시 기록한 점수, 없으면(예전 문서) 회차 기본 점수. */
+export function grantedProgramMileage(app: ProgramApplication, session: ProgramSession | undefined): number {
+  if (!app.mileageGranted) return 0;
+  return app.mileageGrantedAmount ?? session?.mileage ?? 0;
 }
 
 /** 외부인 신청 상태 — 외부인에게는 마일리지가 없어서 신청 → 확정/반려만 있다. */

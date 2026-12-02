@@ -50,7 +50,7 @@ import type {
   ProgramApplicationStatus,
   Semester,
 } from "@/types/models";
-import { BOOTCAMP_ROUTE } from "@/types/models";
+import { BOOTCAMP_ROUTE, grantedProgramMileage, MAX_ADMIN_MILEAGE_GRANT } from "@/types/models";
 import { cn } from "@/lib/utils/cn";
 import { ExternalUrlNotice } from "@/components/admin/ExternalUrlNotice";
 
@@ -468,7 +468,9 @@ export default function AdminProgramDetailPage() {
                     </td>
                     <td className="px-2 py-3 text-xs">
                       {a.mileageGranted ? (
-                        <span className="font-semibold text-success">{sessionsById.get(a.sessionId)?.mileage ?? 0}점 지급</span>
+                        <span className="font-semibold text-success">
+                          {grantedProgramMileage(a, sessionsById.get(a.sessionId))}점 지급
+                        </span>
                       ) : (
                         "-"
                       )}
@@ -500,7 +502,9 @@ export default function AdminProgramDetailPage() {
           semesters={semesters}
           busy={busy}
           onClose={() => setModal(null)}
-          onConfirm={(semester) => run(() => grantProgramMileage(selectedApps, { program, semester }))}
+          onConfirm={(semester, amounts, memo) =>
+            run(() => grantProgramMileage(selectedApps, { program, semester, amounts, memo }))
+          }
         />
       )}
       {modal === "export" && (
@@ -620,26 +624,139 @@ function GrantModal({
   semesters: Semester[];
   busy: boolean;
   onClose: () => void;
-  onConfirm: (semester: string) => void;
+  onConfirm: (semester: string, amounts: Record<string, number>, memo: string) => void;
 }) {
   const [semester, setSemester] = useState(() => semesters.find((s) => s.isCurrent)?.name ?? semesters[0]?.name ?? "");
   const mileageBySession = new Map(program.sessions.map((s) => [s.id, s.mileage]));
-  const grantable = apps.filter((a) => !a.mileageGranted && (mileageBySession.get(a.sessionId) ?? 0) > 0);
-  const alreadyGranted = apps.filter((a) => a.mileageGranted).length;
-  const total = grantable.reduce((sum, a) => sum + (mileageBySession.get(a.sessionId) ?? 0), 0);
+  const baseOf = (a: ProgramApplication) => mileageBySession.get(a.sessionId) ?? 0;
+  const pending = apps.filter((a) => !a.mileageGranted);
+  const alreadyGranted = apps.length - pending.length;
+  // 기본은 회차에 정한 점수. 참여율 등에 따라 다르게 줄 때는 "점수 조정"으로 학생별 점수를 고친다.
+  const [adjust, setAdjust] = useState(false);
+  const [amounts, setAmounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(pending.map((a) => [a.id, String(baseOf(a))]))
+  );
+  const [bulkValue, setBulkValue] = useState("");
+  const [memo, setMemo] = useState("");
+
+  const amountOf = (a: ProgramApplication) => (adjust ? Number(amounts[a.id] || 0) : baseOf(a));
+  const invalid =
+    adjust &&
+    pending.some((a) => {
+      const raw = amounts[a.id] ?? "";
+      const n = Number(raw);
+      return raw.trim() === "" || !Number.isInteger(n) || n < 0 || n > MAX_ADMIN_MILEAGE_GRANT;
+    });
+  const grantable = pending.filter((a) => amountOf(a) > 0);
+  const total = invalid ? 0 : grantable.reduce((sum, a) => sum + amountOf(a), 0);
+  const zeroCount = pending.length - grantable.length;
+
+  function applyBulk() {
+    if (bulkValue.trim() === "") return;
+    setAmounts(Object.fromEntries(pending.map((a) => [a.id, bulkValue.trim()])));
+  }
+
+  function confirmGrant() {
+    const result: Record<string, number> = adjust
+      ? Object.fromEntries(pending.map((a) => [a.id, Number(amounts[a.id])]))
+      : {};
+    onConfirm(semester, result, adjust ? memo : "");
+  }
 
   return (
-    <ModalShell title={`${apps.length}명 마일리지 지급`} onClose={onClose}>
+    <ModalShell title={`${apps.length}명 마일리지 지급`} wide onClose={onClose}>
       <p className="text-sm text-muted">
         지급 요건을 충족한 학생만 선택했는지 확인해주세요. 선택한 신청은 &ldquo;지급완료&rdquo;로 바뀌어요.
       </p>
+
+      {pending.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <ChoiceChip active={!adjust} onClick={() => setAdjust(false)}>
+            회차 기본 점수로 지급
+          </ChoiceChip>
+          <ChoiceChip active={adjust} onClick={() => setAdjust(true)}>
+            점수 조정 (참여율 반영 등)
+          </ChoiceChip>
+        </div>
+      )}
+
+      {adjust && pending.length > 0 && (
+        <div className="mt-3 rounded-xl border border-border p-3">
+          <div className="flex flex-wrap items-end gap-2 border-b border-border pb-3">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-muted">모두 같은 점수로</label>
+              <Input
+                type="number"
+                min={0}
+                max={MAX_ADMIN_MILEAGE_GRANT}
+                value={bulkValue}
+                onChange={(e) => setBulkValue(e.target.value)}
+                placeholder="점수"
+                className="w-24 py-2"
+              />
+            </div>
+            <Button size="sm" variant="outline" disabled={bulkValue.trim() === ""} onClick={applyBulk}>
+              일괄 적용
+            </Button>
+          </div>
+          <ul className="mt-2 flex max-h-64 flex-col divide-y divide-border overflow-y-auto">
+            {pending.map((a) => {
+              const base = baseOf(a);
+              const changed = Number(amounts[a.id]) !== base;
+              return (
+                <li key={a.id} className="flex items-center justify-between gap-3 py-2 text-sm">
+                  <span className="min-w-0 truncate">
+                    <b className="text-foreground">{a.studentName}</b>{" "}
+                    <span className="text-xs text-muted">
+                      {a.studentId}
+                      {program.sessions.length > 1 && ` · ${a.sessionRound}회차`} · 기본 {base}점
+                    </span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    <Input
+                      type="number"
+                      min={0}
+                      max={MAX_ADMIN_MILEAGE_GRANT}
+                      value={amounts[a.id] ?? ""}
+                      onChange={(e) => setAmounts((prev) => ({ ...prev, [a.id]: e.target.value }))}
+                      className={cn("w-20 py-1.5 text-right", changed && "border-primary")}
+                    />
+                    <span className="text-xs text-muted">점</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          {invalid && (
+            <p className="mt-2 text-xs font-medium text-danger">
+              점수는 0~{MAX_ADMIN_MILEAGE_GRANT} 사이의 정수로 입력해주세요.
+            </p>
+          )}
+          <div className="mt-3">
+            <label className="mb-1 block text-[11px] font-semibold text-muted">조정 사유 (선택 · 지급 내역 비고에 남아요)</label>
+            <Input
+              value={memo}
+              onChange={(e) => setMemo(e.target.value)}
+              maxLength={100}
+              placeholder="예: 참여율 60% 반영"
+              className="py-2"
+            />
+          </div>
+        </div>
+      )}
+
       <div className="mt-4 rounded-xl bg-surface p-3 text-sm">
-        {grantable.length > 0 ? (
+        {grantable.length > 0 && !invalid ? (
           <p>
             <b>{grantable.length}명</b>에게 총 <b>{total}점</b>을 &ldquo;{program.category}&rdquo; 영역으로 바로 승인 지급해요.
           </p>
+        ) : invalid ? (
+          <p className="text-muted">점수를 확인해주세요.</p>
         ) : (
-          <p>새로 지급할 마일리지가 없어요 (회차 마일리지가 0점이거나 이미 지급됨). 상태만 지급완료로 바뀌어요.</p>
+          <p>새로 지급할 마일리지가 없어요 (지급 점수가 0점이거나 이미 지급됨). 상태만 지급완료로 바뀌어요.</p>
+        )}
+        {grantable.length > 0 && zeroCount > 0 && !invalid && (
+          <p className="mt-1 text-xs text-muted">0점인 {zeroCount}명은 마일리지 없이 상태만 지급완료로 바뀌어요.</p>
         )}
         {alreadyGranted > 0 && <p className="mt-1 text-xs text-muted">이미 지급된 {alreadyGranted}명은 중복 지급하지 않아요.</p>}
       </div>
@@ -660,7 +777,7 @@ function GrantModal({
         <Button variant="outline" size="sm" onClick={onClose}>
           취소
         </Button>
-        <Button size="sm" loading={busy} disabled={grantable.length > 0 && !semester} onClick={() => onConfirm(semester)}>
+        <Button size="sm" loading={busy} disabled={invalid || (grantable.length > 0 && !semester)} onClick={confirmGrant}>
           지급
         </Button>
       </div>

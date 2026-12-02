@@ -459,17 +459,21 @@ function assertSessionsEnded(apps: ProgramApplication[], program: Program) {
 
 /** 프로그램 종료 후, 관리자가 요건을 충족한 신청자에게 마일리지를 지급한다 — 일괄지급과 같은
  *  방식(source "bulk", 바로 승인)으로 mileageApplications에 기록하고, 신청 문서에는 지급 여부를
- *  남겨 중복 지급을 막는다. 회차 마일리지가 0점이면 기록 없이 지급완료 상태만 바꾼다. */
+ *  남겨 중복 지급을 막는다. 지급 점수가 0점이면 기록 없이 지급완료 상태만 바꾼다.
+ *  amounts에 신청 ID별 점수를 넘기면(참여율에 따른 차등 지급 등) 회차 기본 점수 대신 그 점수를 준다. */
 export async function grantProgramMileage(
   apps: ProgramApplication[],
-  opts: { program: Program; semester: string }
+  opts: { program: Program; semester: string; amounts?: Record<string, number>; memo?: string }
 ): Promise<void> {
   assertSessionsEnded(apps, opts.program);
   const batch = writeBatch(db);
   const sessionsById = new Map(opts.program.sessions.map((s) => [s.id, s]));
   const multiSession = opts.program.sessions.length > 1;
+  const memo = opts.memo?.trim();
   for (const a of apps) {
-    const mileage = sessionsById.get(a.sessionId)?.mileage ?? 0;
+    const base = sessionsById.get(a.sessionId)?.mileage ?? 0;
+    const custom = opts.amounts?.[a.id];
+    const mileage = custom !== undefined && Number.isFinite(custom) && custom >= 0 ? Math.floor(custom) : base;
     // 미지급이었다가 지급으로 정정하는 경우를 위해 미지급 사유는 지운다.
     const update: Record<string, unknown> = { status: "지급완료", note: "", processedAt: serverTimestamp() };
     if (!a.mileageGranted && mileage > 0) {
@@ -484,12 +488,19 @@ export async function grantProgramMileage(
         status: "승인",
         source: "bulk",
         semester: opts.semester,
-        note: multiSession ? `프로그램 참여 (${a.sessionRound}회차)` : "프로그램 참여",
+        note: [
+          multiSession ? `프로그램 참여 (${a.sessionRound}회차)` : "프로그램 참여",
+          mileage !== base ? `기본 ${base}점 → ${mileage}점` : "",
+          memo ?? "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
         appliedAt: serverTimestamp(),
         processedAt: serverTimestamp(),
       });
       update.mileageGranted = true;
       update.mileageGrantedAt = serverTimestamp();
+      update.mileageGrantedAmount = mileage;
     }
     batch.update(doc(db, "programApplications", a.id), update);
     if (!holdsSeat(a.status)) {

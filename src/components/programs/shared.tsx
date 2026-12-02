@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils/cn";
 import type { ProgramApplication, ProgramApplicationStatus, ProgramSession } from "@/types/models";
+import { grantedProgramMileage } from "@/types/models";
 import type { SessionPhase } from "@/lib/firestore/programs";
 
 const PILL = "inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap";
@@ -76,7 +77,9 @@ export function ProgramMileageStatus({
   if (app.status === "지급완료") {
     return (
       <span className="font-semibold text-success">
-        {app.mileageGranted && session ? `${session.mileage}점 지급` : "지급완료"}
+        {app.mileageGranted && (app.mileageGrantedAmount !== undefined || session)
+          ? `${grantedProgramMileage(app, session)}점 지급`
+          : "지급완료"}
       </span>
     );
   }

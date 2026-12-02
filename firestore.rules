@@ -537,7 +537,7 @@ service cloud.firestore {
 
       allow update: if isAdmin() &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(["status", "note", "processedAt", "mileageGranted", "mileageGrantedAt"]);
+          .hasOnly(["status", "note", "processedAt", "mileageGranted", "mileageGrantedAt", "mileageGrantedAmount"]);
 
       allow delete: if isAdmin() || (
         isActiveSelf(resource.data.studentId) &&
