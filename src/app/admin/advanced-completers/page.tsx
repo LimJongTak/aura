@@ -9,11 +9,34 @@ import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { listApprovedAdvancedApplications } from "@/lib/firestore/advancedApplications";
 import { subscribeAdvancedTargetSemesters } from "@/lib/firestore/advancedTargetSemesters";
+import { subscribeAdvancedTracks } from "@/lib/firestore/advancedTracks";
 import { listAllAdvancedPayments } from "@/lib/firestore/scholarshipPayments";
 import { exportAdvancedCompletersExcel, type AdvancedCompleterRow } from "@/lib/excel/advancedCompletersExport";
-import type { AdvancedApplication, AdvancedTargetSemesterOption, ScholarshipPayment } from "@/types/models";
+import type {
+  AdvancedApplication,
+  AdvancedTargetSemesterOption,
+  AdvancedTrack,
+  ScholarshipPayment,
+} from "@/types/models";
 
 const ALL = "__all__";
+const UNKNOWN_TRACK = "__unknown__";
+
+/**
+ * 신청서에는 트랙이 따로 저장되지 않아서, 학생이 고른 이수 교과목 2과목이 어느 트랙의
+ * 해당 등급 교과목 목록에 들어 있는지로 트랙을 찾는다(신청 화면도 트랙의 교과목만 고르게 한다).
+ * 같은 교과목이 여러 트랙에 걸쳐 있으면 학생 학과로 신청 가능한 트랙을 고르고, 그래도 하나로
+ * 정해지지 않으면 알 수 없음(null)으로 둔다.
+ */
+function inferTrack(app: AdvancedApplication, tracks: AdvancedTrack[]): AdvancedTrack | null {
+  const names = app.subjects.map((s) => s.subjectName).filter(Boolean);
+  const bySubjects =
+    names.length > 0 ? tracks.filter((t) => names.every((n) => t.subjectsByLevel[app.level]?.includes(n))) : [];
+  if (bySubjects.length === 1) return bySubjects[0];
+  const pool = bySubjects.length > 1 ? bySubjects : tracks;
+  const byDept = pool.filter((t) => t.eligibleDepartment === app.department);
+  return byDept.length === 1 ? byDept[0] : null;
+}
 
 /**
  * 중고급 이수자 명단 — 지급 관리에서 중고급 이수 장학금을 "지급완료" 처리한 학생만
@@ -25,7 +48,9 @@ export default function AdminAdvancedCompletersPage() {
   const [approvedApps, setApprovedApps] = useState<AdvancedApplication[]>([]);
   const [semesterOptions, setSemesterOptions] = useState<AdvancedTargetSemesterOption[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [tracks, setTracks] = useState<AdvancedTrack[]>([]);
   const [selected, setSelected] = useState<string>(ALL);
+  const [trackFilter, setTrackFilter] = useState<string>(ALL);
   const [search, setSearch] = useState("");
   const [exporting, setExporting] = useState(false);
 
@@ -50,6 +75,11 @@ export default function AdminAdvancedCompletersPage() {
     return () => unsub();
   }, []);
 
+  useEffect(() => {
+    const unsub = subscribeAdvancedTracks(setTracks);
+    return () => unsub();
+  }, []);
+
   const rows: AdvancedCompleterRow[] = useMemo(() => {
     if (!payments) return [];
     const appByKey = new Map(approvedApps.map((a) => [`${a.targetSemester}|${a.studentId}`, a]));
@@ -61,13 +91,22 @@ export default function AdminAdvancedCompletersPage() {
           studentId: p.studentId,
           studentName: p.studentName,
           department: app?.department ?? "",
+          track: app ? (inferTrack(app, tracks)?.label ?? "") : "",
           level: app?.level ?? "",
           amount: p.amount,
           paidAt: p.paidAt,
         };
       })
       .sort((a, b) => a.studentId.localeCompare(b.studentId));
-  }, [payments, approvedApps]);
+  }, [payments, approvedApps, tracks]);
+
+  // 트랙 필터 순서는 트랙 관리의 순서를 따르고, 명단에 실제로 있는 트랙만 보여준다.
+  const trackLabels = useMemo(() => {
+    const present = new Set(rows.map((r) => r.track).filter(Boolean));
+    const ordered = tracks.map((t) => t.label).filter((l) => present.has(l));
+    return [...new Set(ordered)];
+  }, [rows, tracks]);
+  const hasUnknownTrack = rows.some((r) => !r.track);
 
   // 학기 탭 순서는 학기 관리의 "신청 학기" 순서를 따르고, 거기 없는(삭제된) 학기의
   // 지급 기록도 빠지지 않도록 뒤에 붙인다. 지급 기록이 있는 학기만 탭으로 보여준다.
@@ -89,9 +128,21 @@ export default function AdminAdvancedCompletersPage() {
     return rows.filter(
       (r) =>
         (selected === ALL || r.semester === selected) &&
+        (trackFilter === ALL || (trackFilter === UNKNOWN_TRACK ? !r.track : r.track === trackFilter)) &&
         (!q || r.studentId.includes(q) || r.studentName.includes(q) || r.department.includes(q))
     );
-  }, [rows, selected, search]);
+  }, [rows, selected, trackFilter, search]);
+
+  // 트랙별 인원은 학기 탭만 반영해서 센다 (트랙 필터를 바꿔도 숫자가 그대로 보이게).
+  const countByTrack = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of rows) {
+      if (selected !== ALL && r.semester !== selected) continue;
+      const key = r.track || UNKNOWN_TRACK;
+      m.set(key, (m.get(key) ?? 0) + 1);
+    }
+    return m;
+  }, [rows, selected]);
 
   const midCount = filtered.filter((r) => r.level === "중급").length;
   const highCount = filtered.filter((r) => r.level === "고급").length;
@@ -140,6 +191,28 @@ export default function AdminAdvancedCompletersPage() {
             ))}
           </div>
 
+          {(trackLabels.length > 0 || hasUnknownTrack) && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold text-muted">트랙</span>
+              {[ALL, ...trackLabels, ...(hasUnknownTrack ? [UNKNOWN_TRACK] : [])].map((t) => {
+                const n =
+                  t === ALL ? [...countByTrack.values()].reduce((a, b) => a + b, 0) : (countByTrack.get(t) ?? 0);
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setTrackFilter(t)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      trackFilter === t ? "bg-primary-light text-primary-dark" : "text-muted hover:bg-surface"
+                    }`}
+                  >
+                    {t === ALL ? "전체" : t === UNKNOWN_TRACK ? "트랙 미확인" : t} {n}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-muted">
               총 <b className="text-foreground">{filtered.length}명</b> · 중급 {midCount}명 · 고급 {highCount}명
@@ -168,6 +241,7 @@ export default function AdminAdvancedCompletersPage() {
                     <th className="px-4 py-3 font-semibold">학번</th>
                     <th className="px-4 py-3 font-semibold">이름</th>
                     <th className="px-4 py-3 font-semibold">학과</th>
+                    <th className="px-4 py-3 font-semibold">트랙</th>
                     <th className="px-4 py-3 font-semibold">등급</th>
                     <th className="px-4 py-3 font-semibold">지급액</th>
                     <th className="px-4 py-3 font-semibold">지급일</th>
@@ -180,6 +254,15 @@ export default function AdminAdvancedCompletersPage() {
                       <td className="px-4 py-2.5">{r.studentId}</td>
                       <td className="px-4 py-2.5 font-semibold">{r.studentName}</td>
                       <td className="px-4 py-2.5">{r.department || "-"}</td>
+                      <td className="px-4 py-2.5">
+                        {r.track ? (
+                          <span className="inline-flex whitespace-nowrap rounded-full bg-primary-light px-2.5 py-1 text-xs font-semibold text-primary-dark">
+                            {r.track}
+                          </span>
+                        ) : (
+                          <span className="text-muted">-</span>
+                        )}
+                      </td>
                       <td className="px-4 py-2.5">
                         {r.level ? <Badge tone={r.level === "고급" ? "warning" : "success"}>{r.level}</Badge> : "-"}
                       </td>

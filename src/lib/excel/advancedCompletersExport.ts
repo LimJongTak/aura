@@ -8,13 +8,15 @@ export interface AdvancedCompleterRow {
   studentId: string;
   studentName: string;
   department: string;
+  /** 이수 트랙(코어 AI 이매지니어 등) — 알 수 없으면 빈 문자열 */
+  track: string;
   level: string;
   amount: number;
   paidAt: number;
 }
 
-const HEADERS = ["신청 학기", "학번", "이름", "학과", "등급", "지급액", "지급일"] as const;
-const COL_WIDTHS = [16, 14, 10, 20, 8, 12, 12];
+const HEADERS = ["신청 학기", "학번", "이름", "학과", "트랙", "등급", "지급액", "지급일"] as const;
+const COL_WIDTHS = [16, 14, 10, 20, 22, 8, 12, 12];
 
 export async function exportAdvancedCompletersExcel(label: string, rows: AdvancedCompleterRow[]): Promise<void> {
   const XLSX = await import("xlsx");
@@ -23,6 +25,7 @@ export async function exportAdvancedCompletersExcel(label: string, rows: Advance
     r.studentId,
     r.studentName,
     r.department,
+    r.track,
     r.level,
     r.amount,
     new Date(r.paidAt).toLocaleDateString("ko-KR"),
