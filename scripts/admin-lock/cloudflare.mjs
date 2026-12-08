@@ -1,0 +1,216 @@
+// aura.scnuai.com 관리자 경로(/admin*)를 Cloudflare에서 잠그는 재실행 가능한 스크립트.
+// 토큰은 환경변수 CLOUDFLARE_API_TOKEN에서만 읽고 출력하거나 저장하지 않는다.
+//
+// 필요한 API 토큰 권한(scnuai.com 영역 + 해당 계정):
+//   Zone:Zone:Read, Zone:DNS:Edit, Zone:Zone WAF:Edit, Zone:Config Rules:Edit,
+//   Account:Account Filter Lists:Edit, Account:Access: Apps and Policies:Edit,
+//   Account:Access: Organizations, Identity Providers, and Groups:Edit
+//
+// 사용법:
+//   node scripts/admin-lock/cloudflare.mjs status
+//   node scripts/admin-lock/cloudflare.mjs apply --ips 211.227.152.209[,..] [--email a@b.c[,..]] [--proxy]
+//     - IP 목록 aura_admin_allow 생성/갱신
+//     - WAF 커스텀 규칙: 허용 IP가 아니면 /admin* 차단(대소문자 무시, URL 정규화는 Cloudflare 기본값)
+//     - Rate limiting: /admin/login 과다 요청 차단(무료 요금제 한도 10초 기준)
+//     - Config Rule: aura.scnuai.com만 SSL Full(strict) — 영역 전체 SSL 모드는 바꾸지 않는다(axlab 등 영향 방지)
+//     - --email 주면 Cloudflare Access(이메일 OTP) 앱으로 /admin 보호
+//     - --proxy 주면 DNS 레코드를 프록시(주황 구름)로 전환 — 이걸 켜야 위 규칙이 실제로 적용된다
+//   node scripts/admin-lock/cloudflare.mjs rollback   # 이 스크립트가 만든 규칙 제거 + 프록시 끔(DNS only)
+
+const ZONE_NAME = "scnuai.com";
+const HOST = "aura.scnuai.com";
+const LIST_NAME = "aura_admin_allow";
+const REF_WAF = "aura_admin_lock";
+const REF_RL = "aura_admin_login_rl";
+const REF_SSL = "aura_ssl_strict";
+const ACCESS_APP_NAME = "AURA admin";
+
+const token = process.env.CLOUDFLARE_API_TOKEN;
+if (!token) {
+  console.error("CLOUDFLARE_API_TOKEN 환경변수가 없습니다.");
+  process.exit(1);
+}
+
+async function cf(method, path, body) {
+  const res = await fetch(`https://api.cloudflare.com/client/v4${path}`, {
+    method,
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!json.success) {
+    const err = new Error(`${method} ${path} → ${res.status} ${JSON.stringify(json.errors ?? json)}`);
+    err.status = res.status;
+    throw err;
+  }
+  return json.result;
+}
+
+async function zoneInfo() {
+  const zones = await cf("GET", `/zones?name=${ZONE_NAME}`);
+  if (!zones.length) throw new Error(`영역 ${ZONE_NAME}을 찾을 수 없습니다(토큰 권한 확인).`);
+  return { zoneId: zones[0].id, accountId: zones[0].account.id, plan: zones[0].plan?.name };
+}
+
+async function entrypoint(zoneId, phase) {
+  try {
+    return await cf("GET", `/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`);
+  } catch (e) {
+    if (e.status === 404) return { rules: [] };
+    throw e;
+  }
+}
+
+/** 단계(phase) 진입 규칙 세트에서 ref가 같은 규칙만 교체(또는 제거)하고 나머지 기존 규칙은 그대로 둔다. */
+async function upsertRule(zoneId, phase, ref, rule) {
+  const current = await entrypoint(zoneId, phase);
+  const keep = (current.rules ?? [])
+    .filter((r) => r.ref !== ref)
+    .map(({ id, ref: r, expression, action, action_parameters, description, enabled, ratelimit }) => ({
+      id, ref: r, expression, action, action_parameters, description, enabled, ratelimit,
+    }));
+  const rules = rule ? [...keep, { ref, ...rule }] : keep;
+  await cf("PUT", `/zones/${zoneId}/rulesets/phases/${phase}/entrypoint`, { rules });
+}
+
+async function dnsRecords(zoneId) {
+  return cf("GET", `/zones/${zoneId}/dns_records?name=${HOST}`);
+}
+
+async function status() {
+  const { zoneId, accountId, plan } = await zoneInfo();
+  console.log(`영역 ${ZONE_NAME} (요금제: ${plan})`);
+  for (const r of await dnsRecords(zoneId)) {
+    console.log(`  DNS ${r.type} ${r.name} → ${r.content} ${r.proxiable ? (r.proxied ? "[프록시 켜짐]" : "[DNS only]") : ""}`);
+  }
+  const ssl = await cf("GET", `/zones/${zoneId}/settings/ssl`);
+  console.log(`  영역 SSL 모드: ${ssl.value}`);
+  for (const phase of ["http_request_firewall_custom", "http_ratelimit", "http_config_settings"]) {
+    const ep = await entrypoint(zoneId, phase);
+    console.log(`  [${phase}] 규칙 ${ep.rules?.length ?? 0}개`);
+    for (const r of ep.rules ?? []) console.log(`    - ${r.ref ?? r.id} ${r.action} ${r.enabled ? "" : "(꺼짐)"} :: ${r.expression}`);
+  }
+  try {
+    const lists = await cf("GET", `/accounts/${accountId}/rules/lists`);
+    console.log(`  IP 목록: ${lists.map((l) => `${l.name}(${l.num_items})`).join(", ") || "(없음)"}`);
+  } catch (e) {
+    console.log(`  IP 목록 조회 불가: ${e.message}`);
+  }
+  try {
+    const apps = await cf("GET", `/accounts/${accountId}/access/apps`);
+    console.log(`  Access 앱: ${apps.map((a) => `${a.name}(${a.domain})`).join(", ") || "(없음)"}`);
+  } catch (e) {
+    console.log(`  Access 조회 불가: ${e.message}`);
+  }
+}
+
+async function ensureIpList(accountId, ips) {
+  const lists = await cf("GET", `/accounts/${accountId}/rules/lists`);
+  let list = lists.find((l) => l.name === LIST_NAME);
+  if (!list) {
+    list = await cf("POST", `/accounts/${accountId}/rules/lists`, {
+      name: LIST_NAME, kind: "ip", description: "AURA 관리자 허용 IP (scripts/admin-lock)",
+    });
+  }
+  // PUT은 목록 전체를 교체한다(비동기 작업).
+  await cf("PUT", `/accounts/${accountId}/rules/lists/${list.id}/items`, ips.map((ip) => ({ ip })));
+  console.log(`IP 목록 ${LIST_NAME} = ${ips.join(", ")}`);
+}
+
+async function ensureAccess(accountId, emails) {
+  const idps = await cf("GET", `/accounts/${accountId}/access/identity_providers`);
+  let otp = idps.find((p) => p.type === "onetimepin");
+  if (!otp) otp = await cf("POST", `/accounts/${accountId}/access/identity_providers`, { name: "Email OTP", type: "onetimepin", config: {} });
+  const apps = await cf("GET", `/accounts/${accountId}/access/apps`);
+  const body = {
+    name: ACCESS_APP_NAME,
+    type: "self_hosted",
+    domain: `${HOST}/admin`,
+    self_hosted_domains: [`${HOST}/admin`],
+    session_duration: "12h",
+    allowed_idps: [otp.id],
+    auto_redirect_to_identity: true,
+    app_launcher_visible: false,
+    policies: [
+      {
+        name: "AURA admins",
+        decision: "allow",
+        include: emails.map((email) => ({ email: { email } })),
+        precedence: 1,
+      },
+    ],
+  };
+  const existing = apps.find((a) => a.name === ACCESS_APP_NAME);
+  const app = existing
+    ? await cf("PUT", `/accounts/${accountId}/access/apps/${existing.id}`, body)
+    : await cf("POST", `/accounts/${accountId}/access/apps`, body);
+  const org = await cf("GET", `/accounts/${accountId}/access/organizations`);
+  console.log(`Access 앱 ${ACCESS_APP_NAME}: ${HOST}/admin, 허용 ${emails.join(", ")}`);
+  console.log(`  앱 코드 검증용 값 → CF_ACCESS_TEAM_DOMAIN=${org.auth_domain}  CF_ACCESS_AUD=${app.aud}`);
+}
+
+async function setProxy(zoneId, proxied) {
+  for (const r of await dnsRecords(zoneId)) {
+    if (!r.proxiable || r.proxied === proxied) continue;
+    await cf("PATCH", `/zones/${zoneId}/dns_records/${r.id}`, { proxied });
+    console.log(`DNS ${r.type} ${r.name} → ${proxied ? "프록시 켬" : "DNS only"}`);
+  }
+}
+
+function argList(name) {
+  const i = process.argv.indexOf(name);
+  return i === -1 ? [] : String(process.argv[i + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+const cmd = process.argv[2];
+if (cmd === "status") {
+  await status();
+} else if (cmd === "apply") {
+  const ips = argList("--ips");
+  const emails = argList("--email");
+  if (!ips.length) throw new Error("--ips 가 필요합니다.");
+  const { zoneId, accountId } = await zoneInfo();
+  await ensureIpList(accountId, ips);
+  const adminPath = `(http.host eq "${HOST}" and (lower(http.request.uri.path) eq "/admin" or starts_with(lower(http.request.uri.path), "/admin/")))`;
+  await upsertRule(zoneId, "http_request_firewall_custom", REF_WAF, {
+    description: "AURA: 허용 IP 외 관리자 경로 차단",
+    expression: `${adminPath} and not ip.src in $${LIST_NAME}`,
+    action: "block",
+    enabled: true,
+  });
+  console.log("WAF 규칙 적용: 허용 IP 외 /admin* 차단");
+  try {
+    await upsertRule(zoneId, "http_ratelimit", REF_RL, {
+      description: "AURA: 관리자 로그인 페이지 과다 요청 차단",
+      expression: `(http.host eq "${HOST}" and starts_with(lower(http.request.uri.path), "/admin/login"))`,
+      action: "block",
+      enabled: true,
+      ratelimit: { characteristics: ["ip.src", "cf.colo.id"], period: 10, requests_per_period: 20, mitigation_timeout: 10 },
+    });
+    console.log("Rate limiting 적용: /admin/login IP당 10초 20회");
+  } catch (e) {
+    console.log(`Rate limiting 적용 실패(요금제 한도일 수 있음): ${e.message}`);
+  }
+  await upsertRule(zoneId, "http_config_settings", REF_SSL, {
+    description: "AURA: 원본(App Hosting)과 SSL Full(strict)",
+    expression: `(http.host eq "${HOST}")`,
+    action: "set_config",
+    action_parameters: { ssl: "strict" },
+    enabled: true,
+  });
+  console.log(`Config Rule 적용: ${HOST} SSL Full(strict)`);
+  if (emails.length) await ensureAccess(accountId, emails);
+  if (process.argv.includes("--proxy")) await setProxy(zoneId, true);
+  else console.log("※ DNS가 프록시 꺼짐이면 위 규칙은 적용되지 않습니다(--proxy로 켬).");
+} else if (cmd === "rollback") {
+  const { zoneId, accountId } = await zoneInfo();
+  await setProxy(zoneId, false);
+  for (const [phase, ref] of [["http_request_firewall_custom", REF_WAF], ["http_ratelimit", REF_RL], ["http_config_settings", REF_SSL]]) {
+    await upsertRule(zoneId, phase, ref, null);
+  }
+  const apps = await cf("GET", `/accounts/${accountId}/access/apps`);
+  for (const a of apps.filter((x) => x.name === ACCESS_APP_NAME)) await cf("DELETE", `/accounts/${accountId}/access/apps/${a.id}`);
+  console.log("롤백 완료: 프록시 끔, 이 스크립트가 만든 규칙·Access 앱 제거(IP 목록은 남김)");
+} else {
+  console.log("사용법: status | apply --ips ... [--email ...] [--proxy] | rollback");
+}

@@ -25,6 +25,8 @@ import {
   type ExternalQuestion,
 } from "./externalValidation";
 import { clientIp, type RawRequestLike } from "./requestIp";
+import { adminTokenProblem, isIpAllowed, looksLikeAdminAccount } from "./adminAccess";
+import { beforeUserSignedIn } from "firebase-functions/v2/identity";
 import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
 import { Resend } from "resend";
@@ -175,9 +177,14 @@ async function consumeRateLimit(
   });
 }
 
-async function requireAdminAuth(uid: string | undefined): Promise<void> {
-  if (!uid) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
-  const doc = await admin.firestore().collection("admins").doc(uid).get();
+/** 관리자 함수 공통 확인. firestore.rules의 isAdmin()과 같은 조건이다: admin 클레임(Admin SDK만 심을 수 있음) +
+ *  TOTP 2단계 인증으로 로그인한 세션 + 로그인 후 12시간 이내 + admins/{uid} 문서 존재. 허용 IP 확인은
+ *  로그인 시점에 beforeAdminSignIn이 한다. */
+async function requireAdminAuth(auth: CallableRequest["auth"]): Promise<void> {
+  if (!auth?.uid) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  const problem = adminTokenProblem(auth.token as unknown as Record<string, unknown>, Math.floor(Date.now() / 1000));
+  if (problem) throw new HttpsError("permission-denied", problem);
+  const doc = await admin.firestore().collection("admins").doc(auth.uid).get();
   if (!doc.exists) throw new HttpsError("permission-denied", "관리자 권한이 없습니다.");
 }
 
@@ -502,7 +509,7 @@ export const resetPasswordWithToken = onCall(async (request) => {
 /** 관리자가 학생 등록 신청을 승인하면 Firebase Auth 계정(초기 비밀번호 INITIAL_PASSWORD)과
  * Firestore 학생 문서를 함께 생성한다. */
 export const approveStudentRegistration = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { requestId } = request.data as { requestId?: string };
   if (!isDocId(requestId)) throw new HttpsError("invalid-argument", "requestId가 필요합니다.");
 
@@ -816,7 +823,7 @@ function parseRequestId(raw: unknown): string {
  *  활성화한다. 학생이 신청 때 직접 정한 비밀번호라 바로 이용할 수 있다. 이 학번에 묶여 있던 예전
  *  계정(학번 메일 계정 등)은 사용 중지하고 세션을 끊는다. */
 export const approveEmailAccountRequest = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const requestId = parseRequestId((request.data as { requestId?: unknown })?.requestId);
   const db = admin.firestore();
   const reqRef = db.collection("emailAccountRequests").doc(requestId);
@@ -873,7 +880,7 @@ export const approveEmailAccountRequest = onCall(async (request) => {
 
 /** 관리자가 메일 가입 신청을 반려한다. 승인 전(사용 중지) 계정은 지워서 같은 메일로 다시 신청할 수 있게 한다. */
 export const rejectEmailAccountRequest = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { requestId: rawId, note } = request.data as { requestId?: unknown; note?: unknown };
   const requestId = parseRequestId(rawId);
   const reqRef = admin.firestore().collection("emailAccountRequests").doc(requestId);
@@ -900,7 +907,7 @@ export const rejectEmailAccountRequest = onCall(async (request) => {
 /** 관리자가 학생을 탈퇴시키면 Firebase Auth 계정과 Firestore 학생 문서를 삭제한다.
  * 신청 이력(mileageApplications 등)은 감사 기록으로 남기기 위해 그대로 둔다. */
 export const deleteStudent = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { studentId } = request.data as { studentId?: unknown };
   if (!isDocId(studentId)) throw new HttpsError("invalid-argument", "studentId가 필요합니다.");
 
@@ -1000,7 +1007,7 @@ export const saveBankAccount = onCall({ secrets: [BANK_ACCOUNT_ENC_KEY, RESEND_A
  * 서버에서 복호화해 반환한다. 호출할 때마다 누가 어떤 학번들을 조회했는지
  * bankAccountExportLogs에 감사 기록을 남긴다. */
 export const exportBankAccountsForPayment = onCall({ secrets: [BANK_ACCOUNT_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { studentIds } = request.data as { studentIds?: string[] };
 
   if (!Array.isArray(studentIds) || studentIds.length === 0) {
@@ -1044,7 +1051,7 @@ export const exportBankAccountsForPayment = onCall({ secrets: [BANK_ACCOUNT_ENC_
  * 문서 ID만 가져오므로 은행명·예금주·계좌번호(암호문 포함) 그 무엇도 응답에
  * 실리지 않는다 — 등록했는지 여부만 알 수 있다. */
 export const listBankAccountStudentIds = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const snap = await admin.firestore().collection("bankAccounts").select().get();
   return { studentIds: snap.docs.map((d) => d.id) };
 });
@@ -1105,7 +1112,7 @@ export const getMyPhoneNumber = onCall({ secrets: [PHONE_ENC_KEY, BANK_ACCOUNT_E
 
 /** 학생 관리 화면에서 "전화번호 등록 여부"만 표시하기 위한 조회 — 문서 ID만 내려간다. */
 export const listPhoneStudentIds = onCall(async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const snap = await admin.firestore().collection("studentContacts").select().get();
   return { studentIds: snap.docs.map((d) => d.id) };
 });
@@ -1116,7 +1123,7 @@ type StudentPrivateField = "phone" | "bank";
  * 계좌정보)을 고른 경우에만 그 순간 서버에서 복호화해 반환한다. 어떤 항목을 어떤
  * 학번들에 대해 조회했는지 studentInfoExportLogs에 감사 기록을 남긴다. */
 export const exportStudentPrivateInfo = onCall({ secrets: [PHONE_ENC_KEY, BANK_ACCOUNT_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { studentIds, fields } = request.data as { studentIds?: string[]; fields?: StudentPrivateField[] };
 
   if (!Array.isArray(studentIds) || studentIds.length === 0) {
@@ -1588,7 +1595,7 @@ export const cancelExternalApplication = onCall({ secrets: [EXTERNAL_PII_ENC_KEY
  *  돌려준다. 관리자 권한을 확인하고, 호출할 때마다 누가·언제·어떤 신청을·어떤 용도로 열람했는지
  *  externalApplicantAccessLogs에 남긴다(관리자만 조회, 클라이언트 쓰기 불가). */
 export const revealExternalApplicants = onCall({ secrets: [EXTERNAL_PII_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { ids, purpose } = (request.data ?? {}) as { ids?: unknown; purpose?: unknown };
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_REVEAL_BATCH) {
     throw new HttpsError("invalid-argument", `한 번에 1~${MAX_REVEAL_BATCH}건까지 열람할 수 있습니다.`);
@@ -1636,7 +1643,7 @@ export const revealExternalApplicants = onCall({ secrets: [EXTERNAL_PII_ENC_KEY]
  *  이름이나 번호를 고치면 신청자가 고친 값으로 조회·취소할 수 있게 조회키도 함께 바꾼다(조회 비밀번호는 그대로).
  *  무엇을 고쳤는지(항목 이름만, 원문 제외)를 열람 기록에 purpose "edit"로 남긴다. */
 export const updateExternalApplicant = onCall({ secrets: [EXTERNAL_PII_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const d = (request.data ?? {}) as Record<string, unknown>;
   if (typeof d.id !== "string" || !FIRESTORE_ID_PATTERN.test(d.id)) {
     throw new HttpsError("invalid-argument", "신청 정보가 올바르지 않습니다.");
@@ -1841,7 +1848,7 @@ function legacyProgramPrivate(data: FirebaseFirestore.DocumentData): ReturnType<
 /** 관리자가 재학생 신청자의 연락처·이메일·팀원·설문 응답을 볼 때 그 순간에만 풀어서 돌려준다.
  *  누가·언제·어떤 신청을·어떤 용도로 열람했는지 programApplicantAccessLogs에 남긴다. */
 export const revealProgramApplicants = onCall({ secrets: [PHONE_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const { ids, purpose } = (request.data ?? {}) as { ids?: unknown; purpose?: unknown };
   if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_REVEAL_BATCH) {
     throw new HttpsError("invalid-argument", `한 번에 1~${MAX_REVEAL_BATCH}건까지 열람할 수 있습니다.`);
@@ -1887,7 +1894,7 @@ export const revealProgramApplicants = onCall({ secrets: [PHONE_ENC_KEY] }, asyn
  *  고쳐도 학생명단은 바뀌지 않는다. 연락처·이메일·팀원·응답은 다시 암호화해 저장하고(예전 평문 문서면
  *  이참에 평문 필드를 지운다), 고친 항목 이름만 열람 기록에 purpose "edit"로 남긴다. */
 export const updateProgramApplicant = onCall({ secrets: [PHONE_ENC_KEY] }, async (request) => {
-  await requireAdminAuth(request.auth?.uid);
+  await requireAdminAuth(request.auth);
   const d = (request.data ?? {}) as Record<string, unknown>;
   if (!isDocId(d.id)) throw new HttpsError("invalid-argument", "신청 정보가 올바르지 않습니다.");
   const appId = d.id;
@@ -2022,3 +2029,33 @@ export const purgeExpiredExternalApplications = onSchedule(
     }
   }
 );
+
+/** 관리자 계정은 허용된 IP에서만 로그인할 수 있게 한다(Identity Platform 차단 함수). IP는 Google 인증 서버가
+ *  확인한 실제 접속 주소라 요청 헤더로 위조할 수 없다. 허용 목록은 securityConfig/adminAccess.allowedIps
+ *  (클라이언트 접근 불가, scripts/admin-lock/configure-admin-access.mjs로 관리) — 문서가 없거나 비면 관리자
+ *  로그인은 모두 막힌다(설정 누락 시 열리지 않고 닫힘).
+ *
+ *  주의: 이 함수는 학생 로그인에도 매번 불린다. 여기서 오류가 나면 모든 로그인이 실패하므로, 학생 계정은
+ *  관리자 여부만 빠르게 확인하고 그대로 통과시킨다. */
+export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3" }, async (event) => {
+  const user = event.data;
+  if (!user) return;
+  const db = admin.firestore();
+  const isAdminAccount =
+    looksLikeAdminAccount(user.email, user.customClaims) || (await db.collection("admins").doc(user.uid).get()).exists;
+  if (!isAdminAccount) return;
+
+  const config = await db.collection("securityConfig").doc("adminAccess").get();
+  const allowed = isIpAllowed(event.ipAddress, config.data()?.allowedIps);
+  await db.collection("adminSignInLogs").add({
+    uid: user.uid,
+    email: user.email ?? null,
+    ip: event.ipAddress ?? null,
+    userAgent: event.userAgent ?? null,
+    allowed,
+    at: admin.firestore.FieldValue.serverTimestamp(),
+  });
+  if (!allowed) {
+    throw new HttpsError("permission-denied", "허용되지 않은 위치에서의 관리자 로그인입니다.");
+  }
+});

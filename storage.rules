@@ -2,8 +2,12 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    // firestore.rules의 isAdmin과 같다 — admin 클레임 + TOTP 2단계 로그인 + 로그인 후 12시간 이내 + admins 문서.
     function isAdmin() {
       return request.auth != null &&
+        request.auth.token.get("admin", false) == true &&
+        request.auth.token.firebase.get("sign_in_second_factor", "") == "totp" &&
+        request.auth.token.auth_time > request.time.toMillis() / 1000 - 43200 &&
         firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
 
