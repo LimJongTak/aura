@@ -16,6 +16,14 @@
 //     - --email 주면 Cloudflare Access(이메일 OTP) 앱으로 /admin 보호
 //     - --proxy 주면 DNS 레코드를 프록시(주황 구름)로 전환 — 이걸 켜야 위 규칙이 실제로 적용된다
 //   node scripts/admin-lock/cloudflare.mjs rollback   # 이 스크립트가 만든 규칙 제거 + 프록시 끔(DNS only)
+//
+// 등록된 기기(클라이언트 인증서, mTLS) — WAF 규칙은 "허용 IP 또는 유효한 기기 인증서"면 /admin*을 통과시킨다.
+// 필요한 토큰 권한: Zone:Zone:Read, Zone:SSL and Certificates:Edit, Zone:Zone WAF:Edit
+//   node scripts/admin-lock/cloudflare.mjs mtls                     # aura.scnuai.com에 mTLS 켜기 + WAF 규칙 갱신
+//   node scripts/admin-lock/cloudflare.mjs cert-new <기기이름> <폴더>  # 키·CSR을 <폴더>에 만들고 인증서 발급(키는 화면에 안 나옴)
+//   node scripts/admin-lock/cloudflare.mjs cert-list
+//   node scripts/admin-lock/cloudflare.mjs cert-revoke <인증서ID>     # 분실 기기 차단
+//   발급 뒤 휴대폰용 .p12는 사용자가 직접 비밀번호를 정해 만든다(README 참고).
 
 const ZONE_NAME = "scnuai.com";
 const HOST = "aura.scnuai.com";
@@ -157,6 +165,51 @@ async function setProxy(zoneId, proxied) {
   }
 }
 
+/** 허용 IP도 아니고 유효한(취소되지 않은) 기기 인증서도 없으면 /admin* 차단. 인증서 검사는 해당 호스트에 mTLS가
+ *  켜져 있어야 값이 채워진다(꺼져 있으면 cert_verified는 항상 false라 IP 규칙만 남는다). */
+async function upsertAdminWaf(zoneId) {
+  const adminPath = `(http.host eq "${HOST}" and (lower(http.request.uri.path) eq "/admin" or starts_with(lower(http.request.uri.path), "/admin/")))`;
+  const trustedDevice = "(cf.tls_client_auth.cert_verified and not cf.tls_client_auth.cert_revoked)";
+  await upsertRule(zoneId, "http_request_firewall_custom", REF_WAF, {
+    description: "AURA: 허용 IP·등록 기기 외 관리자 경로 차단",
+    expression: `${adminPath} and not (ip.src in $${LIST_NAME} or ${trustedDevice})`,
+    action: "block",
+    enabled: true,
+  });
+  console.log("WAF 규칙 적용: 허용 IP 또는 등록 기기 인증서가 아니면 /admin* 차단");
+}
+
+async function enableMtls(zoneId) {
+  const current = await cf("GET", `/zones/${zoneId}/certificate_authorities/hostname_associations`);
+  const hostnames = [...new Set([...(current.hostnames ?? []), HOST])];
+  await cf("PUT", `/zones/${zoneId}/certificate_authorities/hostname_associations`, { hostnames });
+  console.log(`mTLS(클라이언트 인증서 요청) 켜짐: ${hostnames.join(", ")}`);
+}
+
+const OPENSSL = process.env.OPENSSL ?? "openssl";
+
+async function certNew(zoneId, label, dir) {
+  if (!/^[A-Za-z0-9._-]{1,40}$/.test(label ?? "")) throw new Error("기기 이름은 영문·숫자·._- 1~40자");
+  if (!dir) throw new Error("저장 폴더가 필요합니다(저장소 밖 경로 권장).");
+  const { mkdirSync, readFileSync, writeFileSync, existsSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  const { execFileSync } = await import("node:child_process");
+  mkdirSync(dir, { recursive: true });
+  const key = join(dir, `${label}.key`);
+  const csr = join(dir, `${label}.csr`);
+  const crt = join(dir, `${label}.crt`);
+  if (existsSync(key)) throw new Error(`${key}가 이미 있습니다.`);
+  execFileSync(OPENSSL, ["req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes",
+    "-keyout", key, "-out", csr, "-subj", `/CN=aura-admin-${label}/O=AURA`], { stdio: ["ignore", "ignore", "inherit"] });
+  const res = await cf("POST", `/zones/${zoneId}/client_certificates`, {
+    csr: readFileSync(csr, "utf8"),
+    validity_days: 730,
+  });
+  writeFileSync(crt, res.certificate);
+  console.log(`인증서 발급: id=${res.id}  만료=${res.expires_on}`);
+  console.log(`  ${crt} (+ 개인키 ${key} — 휴대폰용 .p12를 만든 뒤 지우세요)`);
+}
+
 function argList(name) {
   const i = process.argv.indexOf(name);
   return i === -1 ? [] : String(process.argv[i + 1] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -171,14 +224,7 @@ if (cmd === "status") {
   if (!ips.length) throw new Error("--ips 가 필요합니다.");
   const { zoneId, accountId } = await zoneInfo();
   await ensureIpList(accountId, ips);
-  const adminPath = `(http.host eq "${HOST}" and (lower(http.request.uri.path) eq "/admin" or starts_with(lower(http.request.uri.path), "/admin/")))`;
-  await upsertRule(zoneId, "http_request_firewall_custom", REF_WAF, {
-    description: "AURA: 허용 IP 외 관리자 경로 차단",
-    expression: `${adminPath} and not ip.src in $${LIST_NAME}`,
-    action: "block",
-    enabled: true,
-  });
-  console.log("WAF 규칙 적용: 허용 IP 외 /admin* 차단");
+  await upsertAdminWaf(zoneId);
   try {
     await upsertRule(zoneId, "http_ratelimit", REF_RL, {
       description: "AURA: 관리자 로그인 페이지 과다 요청 차단",
@@ -209,6 +255,24 @@ if (cmd === "status") {
   const apps = await cf("GET", `/accounts/${accountId}/access/apps`);
   for (const a of apps.filter((x) => x.name === ACCESS_APP_NAME)) await cf("DELETE", `/accounts/${accountId}/access/apps/${a.id}`);
   console.log("롤백 완료: 프록시 끔, 이 스크립트가 만든 규칙·Access 앱 제거(IP 목록은 남김)");
+} else if (cmd === "mtls") {
+  const { zoneId } = await zoneInfo();
+  await enableMtls(zoneId);
+  await upsertAdminWaf(zoneId);
+} else if (cmd === "cert-new") {
+  const { zoneId } = await zoneInfo();
+  await certNew(zoneId, process.argv[3], process.argv[4]);
+} else if (cmd === "cert-list") {
+  const { zoneId } = await zoneInfo();
+  const certs = await cf("GET", `/zones/${zoneId}/client_certificates?per_page=50`);
+  for (const c of certs) console.log(`${c.id}  ${c.status}  ${c.certificate_authority?.name ?? ""}  CN=${c.common_name ?? "?"}  만료 ${c.expires_on}`);
+  if (!certs.length) console.log("(발급된 기기 인증서 없음)");
+} else if (cmd === "cert-revoke") {
+  const { zoneId } = await zoneInfo();
+  const id = process.argv[3];
+  if (!id) throw new Error("인증서 ID가 필요합니다(cert-list로 확인).");
+  const r = await cf("DELETE", `/zones/${zoneId}/client_certificates/${id}`);
+  console.log(`인증서 ${id} → ${r.status}`);
 } else {
-  console.log("사용법: status | apply --ips ... [--email ...] [--proxy] | rollback");
+  console.log("사용법: status | apply --ips ... [--email ...] [--proxy] | rollback | mtls | cert-new <이름> <폴더> | cert-list | cert-revoke <ID>");
 }

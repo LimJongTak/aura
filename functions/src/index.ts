@@ -2047,14 +2047,19 @@ export const purgeExpiredExternalApplications = onSchedule(
   }
 );
 
-/** 관리자 계정은 허용된 IP에서만 로그인할 수 있게 한다(Identity Platform 차단 함수). IP는 Google 인증 서버가
- *  확인한 실제 접속 주소라 요청 헤더로 위조할 수 없다. 허용 목록은 securityConfig/adminAccess.allowedIps
- *  (클라이언트 접근 불가, scripts/admin-lock/configure-admin-access.mjs로 관리) — 문서가 없거나 비면 관리자
- *  로그인은 모두 막힌다(설정 누락 시 열리지 않고 닫힘).
+/** 관리자 로그인 위치 검사(Identity Platform 차단 함수). IP는 Google 인증 서버가 확인한 실제 접속 주소라 요청
+ *  헤더로 위조할 수 없다. 허용 목록은 securityConfig/adminAccess.allowedIps(클라이언트 접근 불가).
+ *
+ *  securityConfig/adminAccess.ipMode:
+ *   - "alert"(기본): 허용 IP 밖 로그인도 통과시키되 기록하고 본인과 최고 관리자에게 알림 메일을 보낸다.
+ *     관리자 화면 자체는 Cloudflare가 "허용 IP 또는 등록된 기기 인증서(mTLS)"로만 열어 주고, 로그인에는 비밀번호 +
+ *     OTP가 필요하다. Firebase 로그인 요청은 Cloudflare를 거치지 않아 여기서는 기기 인증서를 볼 수 없으므로
+ *     막는 대신 알린다.
+ *   - "block": 허용 IP 밖 관리자 로그인을 막는다(목록이 비면 모두 막힘).
  *
  *  주의: 이 함수는 학생 로그인에도 매번 불린다. 여기서 오류가 나면 모든 로그인이 실패하므로, 학생 계정은
- *  관리자 여부만 빠르게 확인하고 그대로 통과시킨다. */
-export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3" }, async (event) => {
+ *  관리자 여부만 빠르게 확인하고 그대로 통과시키며, 알림 메일 실패도 로그인을 막지 않는다. */
+export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3", secrets: [RESEND_API_KEY] }, async (event) => {
   const user = event.data;
   if (!user) return;
   const db = admin.firestore();
@@ -2072,10 +2077,42 @@ export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3" 
     allowed,
     at: admin.firestore.FieldValue.serverTimestamp(),
   });
-  if (!allowed) {
+  if (allowed) return;
+  if (config.data()?.ipMode === "block") {
     throw new HttpsError("permission-denied", "허용되지 않은 위치에서의 관리자 로그인입니다.");
   }
+  await sendOffsiteSignInAlert(user.email ?? null, event.ipAddress ?? null, event.userAgent ?? null).catch((e) =>
+    console.error("offsite sign-in alert failed", e)
+  );
 });
+
+/** 허용 IP 밖 관리자 로그인 알림: 로그인한 본인과 최고 관리자에게 보낸다. */
+async function sendOffsiteSignInAlert(email: string | null, ip: string | null, userAgent: string | null) {
+  const supers = await admin.firestore().collection("admins").where("role", "==", "super").get();
+  const to = [...new Set([email, ...supers.docs.map((d) => d.data().email as string | undefined)])].filter(
+    (x): x is string => typeof x === "string" && x.includes("@")
+  );
+  if (!to.length) return;
+  const when = new Date().toLocaleString("ko-KR", { timeZone: "Asia/Seoul" });
+  await new Resend(RESEND_API_KEY.value()).emails.send({
+    from: "A.U.R.A 마일리지 <aura@axlab.scnuai.com>",
+    to,
+    subject: "[A.U.R.A 관리자] 허용 IP 밖에서 관리자 로그인",
+    html: `
+      <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 24px;">
+        <h1 style="font-size:18px;">허용 IP 밖에서 관리자 로그인이 있었습니다</h1>
+        <ul style="color:#333; line-height:1.7; padding-left:20px;">
+          <li>계정: ${escapeHtml(email ?? "(알 수 없음)")}</li>
+          <li>시각: ${escapeHtml(when)}</li>
+          <li>IP: ${escapeHtml(ip ?? "(알 수 없음)")}</li>
+          <li>기기: ${escapeHtml((userAgent ?? "(알 수 없음)").slice(0, 200))}</li>
+        </ul>
+        <p style="color:#333;">본인이 등록된 기기로 로그인한 것이면 무시하셔도 됩니다. 본인이 아니라면 즉시 비밀번호를 바꾸고
+        최고 관리자 화면에서 해당 계정을 비활성화하세요.</p>
+      </div>
+    `,
+  });
+}
 
 // ───────────────────────── 관리자 계정·허용 IP 관리 (최고 관리자 전용) ─────────────────────────
 
