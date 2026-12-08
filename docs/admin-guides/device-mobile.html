@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>AURA 관리자 — 휴대폰 기기 추가 방법</title>
+<link rel="stylesheet" href="guide.css" />
+</head>
+<body>
+<header>
+  <p class="org">국립순천대학교 AI인재양성부트캠프사업단 · A.U.R.A 마일리지</p>
+  <h1>관리자 페이지 — 휴대폰 기기 추가 방법</h1>
+  <p class="lead">사무실 밖(모바일 데이터 등)에서도 휴대폰으로 관리자 페이지를 쓰려면, 그 휴대폰에 <b>기기 인증서</b>를 한 번 설치해야 합니다. 인증서는 휴대폰마다 하나씩 따로 발급합니다.</p>
+</header>
+
+<section class="summary">
+  <h2>한눈에 보기</h2>
+  <ol>
+    <li><b>사무실 PC</b>에서 인증서 파일(<code>.p12</code>)을 만든다 — 시스템 담당자</li>
+    <li>파일을 <b>휴대폰으로 옮긴다</b> — 카카오톡 나와의 채팅 등</li>
+    <li>휴대폰 <b>설정에서 인증서를 설치</b>한다</li>
+    <li><b>크롬</b>으로 접속해 "AURA 관리자" 인증서를 고른다</li>
+  </ol>
+</section>
+
+<section>
+  <h2>1. 인증서 파일 만들기 <span class="who">사무실 PC · 시스템 담당자</span></h2>
+  <p>허용 IP(사무실)의 PC에서 합니다. Claude Code에 <b>"○○ 휴대폰 기기 인증서 발급해줘"</b>라고 요청해도 됩니다.</p>
+  <ol class="steps">
+    <li><b>Cloudflare 토큰 준비</b> — Cloudflare 대시보드 오른쪽 위 프로필 → <b>API 토큰</b> → <code>aura-device-mtls</code> 오른쪽 <b>⋯</b> → <b>롤</b> → 확인 → <b>복사</b> 버튼.</li>
+    <li><b>PowerShell</b>을 열고 아래를 붙여넣습니다. <code>hong-phone</code> 자리에 기기 이름을 <b>영문</b>으로 적습니다(예: <code>psh-phone</code>).
+<pre>cd D:\aura
+$env:CLOUDFLARE_API_TOKEN = (Get-Clipboard -Raw).Trim(); Set-Clipboard " "
+$env:OPENSSL = "C:\Program Files\Git\usr\bin\openssl.exe"
+node scripts/admin-lock/cloudflare.mjs cert-new hong-phone "$env:USERPROFILE\aura-device-certs"</pre></li>
+    <li><code>Enter Export Password</code>가 나오면 <b>키보드를 영문 상태로</b> 두고 비밀번호를 입력, 한 번 더 같은 비밀번호를 입력합니다. 입력해도 화면에 아무것도 안 보이는 게 정상입니다.</li>
+    <li>끝나면 <code>C:\Users\(사용자)\aura-device-certs\hong-phone.p12</code>가 생깁니다. 출력된 <b>인증서 id</b>는 분실 시 취소할 때 쓰니 메모해 둡니다.</li>
+  </ol>
+  <p class="note">비밀번호가 "Verify failure"로 실패하면 두 번 입력한 값이 달랐던 것입니다(한글 입력 상태인지 확인). 같은 명령을 다른 기기 이름으로 다시 실행하세요.</p>
+</section>
+
+<section>
+  <h2>2. 파일을 휴대폰으로 옮기기</h2>
+  <ul>
+    <li><b>카카오톡 나와의 채팅</b>(가장 쉬움): PC 카카오톡 → 나와의 채팅에 <code>.p12</code> 파일을 끌어다 놓아 전송 → 휴대폰 카카오톡에서 파일을 눌러 <b>저장</b>.</li>
+    <li>또는 본인 메일에 첨부해 보내고 휴대폰에서 첨부파일 <b>다운로드</b>, 또는 USB 케이블로 휴대폰 <code>Download</code> 폴더에 복사.</li>
+  </ul>
+  <p class="warn">파일은 비밀번호로 잠겨 있지만, <b>비밀번호는 같은 메시지로 보내지 마세요.</b> <code>.key</code> 파일 내용이나 비밀번호를 채팅창·문서에 붙여넣지 마세요.</p>
+</section>
+
+<section>
+  <h2>3. 휴대폰에 설치하기</h2>
+  <h3>갤럭시(안드로이드)</h3>
+  <ol class="steps">
+    <li><b>설정</b> → <b>보안 및 개인정보 보호</b> → <b>기타 보안 설정</b></li>
+    <li><b>기기에 저장된 인증서 설치</b> → <b>VPN 및 앱 사용자 인증서</b><br/><span class="hint">설정 맨 위 검색에 "인증서 설치"를 쳐도 바로 나옵니다.</span></li>
+    <li><b>다운로드</b> 폴더에서 <code>.p12</code> 파일 선택 → 1단계에서 정한 <b>비밀번호</b> 입력</li>
+    <li>인증서 이름을 <b>AURA 관리자</b>로 두고 <b>확인</b> — "인증서가 설치되었습니다" 안내가 뜨면 완료</li>
+    <li>확인: 기타 보안 설정 → <b>사용자 인증서</b> 목록에 <b>AURA 관리자</b>(사용자 키 1개, 사용자 인증서 1개)가 보이면 정상</li>
+  </ol>
+  <p class="hint">"화면 잠금을 설정하세요"가 나오면 PIN·패턴·지문 잠금을 먼저 설정해야 합니다.</p>
+  <h3>아이폰</h3>
+  <ol class="steps">
+    <li><code>.p12</code> 파일을 메일·AirDrop으로 받아 열면 "프로파일이 다운로드됨"이 표시됩니다.</li>
+    <li><b>설정</b> → 상단의 <b>프로파일이 다운로드됨</b> → <b>설치</b> → 아이폰 암호 → 인증서 <b>비밀번호</b> → <b>완료</b></li>
+    <li>아이폰에서는 <b>Safari</b>로 접속하세요.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>4. 접속하기</h2>
+  <ol class="steps">
+    <li>홈 화면에서 <b>크롬</b>(또는 삼성 인터넷, 아이폰은 Safari) 앱을 직접 엽니다.</li>
+    <li>주소창에 <code>aura.scnuai.com/admin/login</code> 입력</li>
+    <li><b>"인증서 선택"</b> 창이 뜨면 <b>AURA 관리자</b> → <b>선택</b></li>
+    <li>로그인 화면에서 이메일·비밀번호·OTP 6자리로 로그인</li>
+  </ol>
+  <p class="note">사무실 밖에서 로그인하면 본인과 최고 관리자에게 "허용 IP 밖에서 관리자 로그인" 알림 메일이 갑니다. 본인 로그인이면 정상입니다.</p>
+</section>
+
+<section>
+  <h2>5. 안 될 때</h2>
+  <table>
+    <tr><th>증상</th><th>원인 · 해결</th></tr>
+    <tr><td>"Sorry, you have been blocked"</td><td><b>카카오톡 등 앱 안에서 링크를 연 경우</b>입니다. 크롬 앱을 직접 열어 주소를 입력하세요. 그래도 막히면 설정 → 애플리케이션 → Chrome → <b>강제 중지</b> 후 다시 여세요.</td></tr>
+    <tr><td>인증서 선택 창이 안 뜸</td><td>크롬이 예전 선택을 기억하는 경우입니다. 크롬 강제 중지 후 다시 접속하세요.</td></tr>
+    <tr><td>설치 때 확인을 눌러도 반응 없음</td><td>파일 형식 문제입니다. 1단계 명령(<code>cert-new</code>)으로 다시 만든 파일을 쓰세요.</td></tr>
+    <tr><td>"비밀번호가 틀렸습니다"</td><td>1단계에서 정한 비밀번호를 영문 상태로 다시 입력하세요.</td></tr>
+    <tr><td>원인 확인</td><td>크롬으로 <code>aura.scnuai.com/cdn-cgi/trace</code>를 열어 <code>uag=</code>에 KAKAOTALK이 있으면 앱 안 브라우저, <code>http=http/3</code>이면 Cloudflare의 HTTP/3이 켜진 것(꺼야 함)입니다.</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>6. 휴대폰을 잃어버리거나 바꿨을 때</h2>
+  <p>사무실 PC에서 그 기기의 인증서를 취소합니다(1단계처럼 토큰 준비 후).</p>
+<pre>node scripts/admin-lock/cloudflare.mjs cert-list
+node scripts/admin-lock/cloudflare.mjs cert-revoke &lt;인증서 id&gt;</pre>
+  <p>OTP 인증 앱도 그 휴대폰에 있었다면 최고 관리자 화면(설정 → 관리자 계정)에서 <b>OTP 초기화</b>를 하고, 비밀번호도 바꾸세요.</p>
+</section>
+
+<footer>관리자 페이지 → 도움말 → 사용법 안내 → "기기 등록"에서도 같은 내용을 볼 수 있습니다.</footer>
+</body>
+</html>

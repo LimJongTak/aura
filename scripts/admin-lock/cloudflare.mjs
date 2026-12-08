@@ -20,10 +20,10 @@
 // 등록된 기기(클라이언트 인증서, mTLS) — WAF 규칙은 "허용 IP 또는 유효한 기기 인증서"면 /admin*을 통과시킨다.
 // 필요한 토큰 권한: Zone:Zone:Read, Zone:SSL and Certificates:Edit, Zone:Zone WAF:Edit
 //   node scripts/admin-lock/cloudflare.mjs mtls                     # aura.scnuai.com에 mTLS 켜기 + WAF 규칙 갱신
-//   node scripts/admin-lock/cloudflare.mjs cert-new <기기이름> <폴더>  # 키·CSR을 <폴더>에 만들고 인증서 발급(키는 화면에 안 나옴)
+//   node scripts/admin-lock/cloudflare.mjs cert-new <기기이름> <폴더>  # 인증서 발급 + <폴더>/<기기이름>.p12 생성
 //   node scripts/admin-lock/cloudflare.mjs cert-list
 //   node scripts/admin-lock/cloudflare.mjs cert-revoke <인증서ID>     # 분실 기기 차단
-//   발급 뒤 휴대폰용 .p12는 사용자가 직접 비밀번호를 정해 만든다(README 참고).
+//   ※ 영역 설정에서 HTTP/3(QUIC)은 꺼 둬야 한다 — 크롬이 HTTP/3로 붙으면 기기 인증서를 보내지 않아 막힌다.
 
 const ZONE_NAME = "scnuai.com";
 const HOST = "aura.scnuai.com";
@@ -207,7 +207,23 @@ async function certNew(zoneId, label, dir) {
   });
   writeFileSync(crt, res.certificate);
   console.log(`인증서 발급: id=${res.id}  만료=${res.expires_on}`);
-  console.log(`  ${crt} (+ 개인키 ${key} — 휴대폰용 .p12를 만든 뒤 지우세요)`);
+
+  // 기기에 설치할 .p12(개인키+인증서, 비밀번호로 잠금). 안드로이드·iOS가 OpenSSL 3 기본 암호화(AES/PBKDF2)를
+  // 못 읽는 경우가 있어 호환 방식(3DES·SHA1 MAC)으로 만든다. 비밀번호는 환경변수 P12PW가 있으면 쓰고, 없으면
+  // openssl이 직접 묻는다(화면에 안 보임). 만든 뒤 개인키·CSR 파일은 지운다(.p12 안에 들어 있음).
+  const p12 = join(dir, `${label}.p12`);
+  const passArgs = process.env.P12PW ? ["-passout", "env:P12PW"] : [];
+  try {
+    execFileSync(OPENSSL, ["pkcs12", "-export", "-keypbe", "PBE-SHA1-3DES", "-certpbe", "PBE-SHA1-3DES", "-macalg", "sha1",
+      "-inkey", key, "-in", crt, "-out", p12, "-name", "AURA 관리자", ...passArgs], { stdio: "inherit" });
+  } catch {
+    console.log(`.p12 만들기 실패 — 인증서는 발급됐습니다. 다시 하려면 README의 수동 명령을 쓰세요(개인키 ${key}).`);
+    return;
+  }
+  const { unlinkSync } = await import("node:fs");
+  unlinkSync(key);
+  unlinkSync(csr);
+  console.log(`기기 설치 파일: ${p12}  (이 파일만 기기로 옮기고, 설치 후 지우세요)`);
 }
 
 function argList(name) {

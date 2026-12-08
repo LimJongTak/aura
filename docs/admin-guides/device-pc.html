@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>AURA 관리자 — PC 기기 추가 방법</title>
+<link rel="stylesheet" href="guide.css" />
+</head>
+<body>
+<header>
+  <p class="org">국립순천대학교 AI인재양성부트캠프사업단 · A.U.R.A 마일리지</p>
+  <h1>관리자 페이지 — PC 기기 추가 방법</h1>
+  <p class="lead">사무실(허용 IP)이 아닌 곳의 PC — 노트북, 재택 PC 등 — 에서 관리자 페이지를 쓰려면 그 PC에 <b>기기 인증서</b>를 한 번 설치해야 합니다. 사무실 PC는 허용 IP라 설치하지 않아도 됩니다.</p>
+</header>
+
+<section class="summary">
+  <h2>한눈에 보기</h2>
+  <ol>
+    <li><b>사무실 PC</b>에서 인증서 파일(<code>.p12</code>)을 만든다 — 시스템 담당자</li>
+    <li>파일을 <b>설치할 PC로 옮긴다</b> — USB·메일·카카오톡</li>
+    <li>파일을 <b>더블클릭해 설치</b>한다</li>
+    <li><b>크롬·엣지</b>로 접속해 "AURA 관리자" 인증서를 고른다</li>
+  </ol>
+</section>
+
+<section>
+  <h2>1. 인증서 파일 만들기 <span class="who">사무실 PC · 시스템 담당자</span></h2>
+  <p>허용 IP(사무실)의 PC에서 합니다. Claude Code에 <b>"○○ 노트북 기기 인증서 발급해줘"</b>라고 요청해도 됩니다.</p>
+  <ol class="steps">
+    <li><b>Cloudflare 토큰 준비</b> — Cloudflare 대시보드 오른쪽 위 프로필 → <b>API 토큰</b> → <code>aura-device-mtls</code> 오른쪽 <b>⋯</b> → <b>롤</b> → 확인 → <b>복사</b> 버튼.</li>
+    <li><b>PowerShell</b>을 열고 아래를 붙여넣습니다. <code>hong-laptop</code> 자리에 기기 이름을 <b>영문</b>으로 적습니다.
+<pre>cd D:\aura
+$env:CLOUDFLARE_API_TOKEN = (Get-Clipboard -Raw).Trim(); Set-Clipboard " "
+$env:OPENSSL = "C:\Program Files\Git\usr\bin\openssl.exe"
+node scripts/admin-lock/cloudflare.mjs cert-new hong-laptop "$env:USERPROFILE\aura-device-certs"</pre></li>
+    <li><code>Enter Export Password</code>가 나오면 <b>키보드를 영문 상태로</b> 두고 비밀번호를 두 번 입력합니다(화면에 안 보이는 게 정상).</li>
+    <li><code>aura-device-certs\hong-laptop.p12</code>가 생깁니다. 출력된 <b>인증서 id</b>는 메모해 둡니다.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>2. 파일을 설치할 PC로 옮기기</h2>
+  <p>USB, 본인 메일 첨부, 카카오톡 나와의 채팅 중 편한 방법으로 <code>.p12</code> 파일만 옮깁니다.</p>
+  <p class="warn"><b>비밀번호는 같은 메시지로 보내지 마세요.</b> 설치가 끝나면 옮긴 <code>.p12</code> 파일과 메일·채팅의 첨부파일은 지우세요.</p>
+</section>
+
+<section>
+  <h2>3. PC에 설치하기</h2>
+  <h3>Windows (크롬·엣지 공통)</h3>
+  <ol class="steps">
+    <li><code>.p12</code> 파일을 <b>더블클릭</b> → "인증서 가져오기 마법사"가 열립니다.</li>
+    <li>저장소 위치: <b>현재 사용자</b> → <b>다음</b> → 파일 이름 확인 → <b>다음</b></li>
+    <li><b>암호</b>에 1단계 비밀번호 입력(아래 옵션은 그대로) → <b>다음</b></li>
+    <li><b>인증서 종류에 따라 자동으로 인증서 저장소 선택</b> → <b>다음</b> → <b>마침</b> → "가져오기를 완료했습니다"</li>
+    <li>확인(선택): 시작 → <code>certmgr.msc</code> 실행 → 개인용 → 인증서에 <code>aura-admin-…</code>가 보이면 정상</li>
+  </ol>
+  <h3>Mac (크롬·Safari 공통)</h3>
+  <ol class="steps">
+    <li><code>.p12</code> 파일을 더블클릭 → <b>키체인 접근</b>이 열리면 키체인을 <b>로그인</b>으로 두고 추가</li>
+    <li>인증서 비밀번호 입력 → 키체인 접근의 "내 인증서"에 <code>aura-admin-…</code>가 보이면 완료</li>
+    <li>처음 접속할 때 키체인 사용 허용을 물으면 Mac 로그인 암호 입력 후 <b>항상 허용</b></li>
+  </ol>
+  <p class="hint">Firefox는 자체 인증서 저장소를 써서 별도 가져오기가 필요합니다. 크롬이나 엣지를 쓰세요.</p>
+</section>
+
+<section>
+  <h2>4. 접속하기</h2>
+  <ol class="steps">
+    <li>설치 후 <b>브라우저를 모두 닫았다가</b> 다시 엽니다.</li>
+    <li><code>https://aura.scnuai.com/admin/login</code> 접속</li>
+    <li><b>"인증서 선택"</b> 창에서 <b>aura-admin-…</b>(AURA 관리자) 인증서 → <b>확인</b></li>
+    <li>이메일·비밀번호·OTP 6자리로 로그인</li>
+  </ol>
+  <p class="note">사무실 밖에서 로그인하면 본인과 최고 관리자에게 알림 메일이 갑니다. 본인 로그인이면 정상입니다.</p>
+</section>
+
+<section>
+  <h2>5. 안 될 때</h2>
+  <table>
+    <tr><th>증상</th><th>원인 · 해결</th></tr>
+    <tr><td>"Sorry, you have been blocked"</td><td>인증서를 고르지 않았거나 브라우저가 인증서를 못 찾은 경우입니다. 브라우저를 완전히 종료(작업 표시줄 아이콘까지)하고 다시 여세요.</td></tr>
+    <tr><td>인증서 선택 창이 안 뜸</td><td>설치가 안 됐거나 Firefox인 경우입니다. <code>certmgr.msc</code>에서 설치 여부를 확인하고 크롬·엣지로 접속하세요.</td></tr>
+    <tr><td>원인 확인</td><td><code>aura.scnuai.com/cdn-cgi/trace</code>에서 <code>http=http/3</code>이면 Cloudflare의 HTTP/3이 켜진 것입니다(꺼야 함).</td></tr>
+  </table>
+</section>
+
+<section>
+  <h2>6. PC를 잃어버리거나 더 이상 쓰지 않을 때</h2>
+<pre>node scripts/admin-lock/cloudflare.mjs cert-list
+node scripts/admin-lock/cloudflare.mjs cert-revoke &lt;인증서 id&gt;</pre>
+  <p>공용 PC에 설치했던 경우에는 <code>certmgr.msc</code> → 개인용 → 인증서에서 해당 인증서를 삭제하세요.</p>
+</section>
+
+<footer>관리자 페이지 → 도움말 → 사용법 안내 → "기기 등록"에서도 같은 내용을 볼 수 있습니다.</footer>
+</body>
+</html>

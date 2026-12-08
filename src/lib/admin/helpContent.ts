@@ -7,11 +7,14 @@ import {
   CalendarDays,
   ClipboardList,
   Coins,
+  KeyRound,
   LayoutDashboard,
   Link2,
   ListTree,
   Megaphone,
   Send,
+  ShieldCheck,
+  Smartphone,
   UserPlus,
   Users,
   Wallet,
@@ -27,9 +30,17 @@ export interface HelpTopic {
   summary: string;
   /** 클릭했을 때 모달에 순서대로 보여줄 사용법 */
   steps: string[];
+  /** 함께 내려받을 수 있는 안내 문서(PDF 등) */
+  downloads?: { label: string; href: string }[];
 }
 
-export const HELP_GROUPS = ["개요", "마일리지 · 학생", "프로그램", "중고급 이수", "사이트 관리", "설정"] as const;
+export const HELP_GROUPS = ["개요", "마일리지 · 학생", "프로그램", "중고급 이수", "사이트 관리", "설정", "보안 · 관리자 접속"] as const;
+
+/** 기기 등록 안내 PDF — public/admin/guides에 있어 /admin* 보호(Cloudflare)를 그대로 받는다. */
+export const DEVICE_GUIDE_PDFS = [
+  { label: "휴대폰 기기 추가 방법 (PDF)", href: "/admin/guides/aura-admin-device-mobile.pdf" },
+  { label: "PC 기기 추가 방법 (PDF)", href: "/admin/guides/aura-admin-device-pc.pdf" },
+];
 
 export const HELP_TOPICS: HelpTopic[] = [
   {
@@ -245,6 +256,55 @@ export const HELP_TOPICS: HelpTopic[] = [
       "아래 표에서 기간별 숫자를 그대로 확인할 수 있습니다.",
     ],
   },
+  {
+    id: "admin-login",
+    title: "관리자 로그인 · 2단계 인증(OTP)",
+    icon: ShieldCheck,
+    group: "보안 · 관리자 접속",
+    summary: "관리자 로그인은 이메일·비밀번호와 인증 앱의 6자리 번호(OTP)가 모두 필요합니다.",
+    steps: [
+      "관리자 페이지는 사무실(허용 IP)이나 기기 인증서를 설치한 기기에서만 열립니다. 그 밖의 기기에서는 \"Sorry, you have been blocked\" 화면이 나옵니다.",
+      "/admin/login에서 이메일 주소 전체와 비밀번호를 입력한 뒤, 휴대폰 인증 앱(Google Authenticator·Microsoft Authenticator 등)에 표시된 6자리 번호를 입력합니다.",
+      "처음 로그인하면 \"2단계 인증 등록\" 화면이 나옵니다. \"등록 시작\"을 누르고 인증 앱에서 QR 코드를 스캔(또는 설정 키 직접 입력)한 뒤 6자리 번호를 넣으면 등록되고, 자동으로 로그아웃됩니다. OTP로 다시 로그인하세요.",
+      "로그인은 12시간 동안 유지됩니다. 12시간이 지나면 다시 로그인해야 합니다.",
+      "사무실 밖(허용 IP가 아닌 곳)에서 로그인하면 본인과 최고 관리자에게 \"허용 IP 밖에서 관리자 로그인\" 알림 메일이 갑니다. 본인이 아니라면 즉시 비밀번호를 바꾸고 최고 관리자에게 알리세요.",
+      "휴대폰을 바꿔 인증 앱을 잃어버렸다면 최고 관리자에게 \"OTP 초기화\"를 요청하세요. 다음 로그인 때 다시 등록합니다.",
+    ],
+  },
+  {
+    id: "admin-accounts",
+    title: "관리자 계정 · 허용 IP (최고 관리자)",
+    icon: KeyRound,
+    group: "보안 · 관리자 접속",
+    summary: "최고 관리자만 담당자 관리자 계정을 발급·정지하고, 관리자 페이지를 열 수 있는 IP를 관리합니다.",
+    steps: [
+      "사이드바 설정 → \"관리자 계정\"으로 들어갑니다 (최고 관리자에게만 보이는 메뉴입니다).",
+      "\"관리자 발급\"에 담당자 이메일과 이름을 넣으면 계정이 만들어지고, 담당자에게 비밀번호 설정 메일이 갑니다 (학생 메일 @s.scnu.ac.kr은 쓸 수 없음). 담당자는 계정·IP 관리를 뺀 모든 관리자 기능을 쓸 수 있습니다.",
+      "계정 목록에서 설정 메일 재발송, OTP 초기화(휴대폰 분실), 비활성화(되살릴 수 있음), 삭제를 할 수 있습니다.",
+      "\"허용 IP\"에는 관리자 페이지를 바로 열 수 있는 사무실의 공인 IP를 한 줄에 하나씩 적고 저장합니다. \"지금 IP 추가\"로 현재 접속한 곳의 IP를 넣을 수 있고, 211.227.152.0/24처럼 대역으로도 적을 수 있습니다. 저장하면 Cloudflare 차단 목록에도 자동으로 반영됩니다.",
+      "192.168.x.x 같은 내부 IP는 쓸 수 없습니다. 네이버에서 \"내 아이피\"를 검색해 나오는 공인 IP를 적으세요.",
+      "휴대폰 모바일 데이터는 IP가 수시로 바뀌므로 허용 IP로 넣지 말고, 아래 \"기기 등록\"으로 인증서를 설치하세요.",
+      "\"최근 로그인 기록\"에서 누가 어느 IP에서 로그인했는지 확인할 수 있습니다.",
+    ],
+  },
+  {
+    id: "admin-devices",
+    title: "기기 등록 (휴대폰 · 외부 PC)",
+    icon: Smartphone,
+    group: "보안 · 관리자 접속",
+    summary: "기기 인증서를 설치한 휴대폰·PC는 사무실 밖에서도 관리자 페이지를 열 수 있습니다. PDF로 자세한 방법을 내려받을 수 있습니다.",
+    steps: [
+      "기기마다 인증서를 하나씩 발급합니다. 발급은 사무실 PC에서 시스템 담당자(또는 Claude Code)가 합니다: Cloudflare 토큰 준비 → node scripts/admin-lock/cloudflare.mjs cert-new <기기이름> <저장폴더> → 비밀번호를 정하면 <기기이름>.p12 파일이 만들어집니다.",
+      ".p12 파일만 기기로 옮깁니다 (카카오톡 나와의 채팅·메일·USB). 파일은 비밀번호로 잠겨 있지만, 비밀번호는 같은 메시지로 보내지 마세요. .key 파일 내용이나 비밀번호는 누구에게도 붙여넣지 마세요.",
+      "휴대폰(갤럭시): 설정 → 보안 및 개인정보 보호 → 기타 보안 설정 → 기기에 저장된 인증서 설치 → VPN 및 앱 사용자 인증서 → .p12 선택 → 비밀번호 → 이름 \"AURA 관리자\".",
+      "PC(Windows): .p12 파일을 더블클릭 → 현재 사용자 → 다음 → 비밀번호 입력 → 자동으로 저장소 선택 → 마침.",
+      "접속은 반드시 크롬·엣지·삼성 인터넷 같은 일반 브라우저로 하세요. 카카오톡 등 앱 안에서 연 링크는 인증서를 쓰지 못해 막힙니다.",
+      "\"인증서 선택\" 창이 뜨면 \"AURA 관리자\"를 고르고 선택을 누릅니다. 창 없이 막히면 브라우저를 완전히 종료했다가 다시 여세요.",
+      "기기를 잃어버리거나 바꾸면 그 기기의 인증서를 취소합니다: cloudflare.mjs cert-list로 ID를 확인한 뒤 cert-revoke <ID>.",
+      "Cloudflare 설정의 HTTP/3(QUIC)은 꺼 둔 상태로 유지해야 합니다. 켜면 크롬이 인증서를 보내지 않아 기기 인증이 동작하지 않습니다.",
+    ],
+    downloads: DEVICE_GUIDE_PDFS,
+  },
 ];
 
 /** 관리자 화면 경로 → 그 화면의 사용법 항목. PageHeader의 "사용법" 버튼이 현재 화면에
@@ -263,6 +323,7 @@ const TOPIC_PATHS: [path: string, topicId: string][] = [
   ["/admin/menus", "menus"],
   ["/admin/quicklinks", "quicklinks"],
   ["/admin/analytics", "analytics"],
+  ["/admin/accounts", "admin-accounts"],
 ];
 
 export function findHelpTopic(pathname: string): HelpTopic | null {

@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { X } from "lucide-react";
+import { Download, X } from "lucide-react";
 import type { HelpTopic } from "@/lib/admin/helpContent";
 
 /** 기능별 사용법을 단계 목록으로 보여주는 모달 — 사용법 안내 페이지와 각 화면 상단의
@@ -64,6 +64,21 @@ export function HelpModal({
             </li>
           ))}
         </ol>
+        {topic.downloads && topic.downloads.length > 0 && (
+          <div className="mt-5 flex flex-wrap gap-2">
+            {topic.downloads.map((d) => (
+              <a
+                key={d.href}
+                href={d.href}
+                download
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border px-3 py-2 text-sm font-semibold text-primary transition hover:border-primary hover:bg-primary-light"
+              >
+                <Download size={15} />
+                {d.label}
+              </a>
+            ))}
+          </div>
+        )}
         {showAllLink && (
           <div className="mt-6 border-t border-border pt-4 text-right">
             <Link href="/admin/help" onClick={onClose} className="text-sm font-semibold text-primary hover:underline">
