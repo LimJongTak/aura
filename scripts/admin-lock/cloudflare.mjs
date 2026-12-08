@@ -12,7 +12,7 @@
 //     - IP 목록 aura_admin_allow 생성/갱신
 //     - WAF 커스텀 규칙: 허용 IP가 아니면 /admin* 차단(대소문자 무시, URL 정규화는 Cloudflare 기본값)
 //     - Rate limiting: /admin/login 과다 요청 차단(무료 요금제 한도 10초 기준)
-//     - Config Rule: aura.scnuai.com만 SSL Full(strict) — 영역 전체 SSL 모드는 바꾸지 않는다(axlab 등 영향 방지)
+//     - 영역 SSL 모드가 Full 이상인지 확인(바꾸지 않음)
 //     - --email 주면 Cloudflare Access(이메일 OTP) 앱으로 /admin 보호
 //     - --proxy 주면 DNS 레코드를 프록시(주황 구름)로 전환 — 이걸 켜야 위 규칙이 실제로 적용된다
 //   node scripts/admin-lock/cloudflare.mjs rollback   # 이 스크립트가 만든 규칙 제거 + 프록시 끔(DNS only)
@@ -191,14 +191,12 @@ if (cmd === "status") {
   } catch (e) {
     console.log(`Rate limiting 적용 실패(요금제 한도일 수 있음): ${e.message}`);
   }
-  await upsertRule(zoneId, "http_config_settings", REF_SSL, {
-    description: "AURA: 원본(App Hosting)과 SSL Full(strict)",
-    expression: `(http.host eq "${HOST}")`,
-    action: "set_config",
-    action_parameters: { ssl: "strict" },
-    enabled: true,
-  });
-  console.log(`Config Rule 적용: ${HOST} SSL Full(strict)`);
+  // SSL은 영역 기본값 Full을 그대로 쓴다. Full(strict)로 두면 App Hosting 인증서 자동 갱신이 프록시 뒤에서 실패했을
+  // 때 사이트 전체가 526 오류로 내려가므로, 원본 연결은 암호화하되 인증서 만료로 서비스가 멈추지는 않게 한다.
+  const ssl = await cf("GET", `/zones/${zoneId}/settings/ssl`);
+  if (ssl.value !== "full" && ssl.value !== "strict") {
+    throw new Error(`영역 SSL 모드가 ${ssl.value}입니다. App Hosting은 http를 https로 돌려보내므로 Full 이상이어야 합니다.`);
+  }
   if (emails.length) await ensureAccess(accountId, emails);
   if (process.argv.includes("--proxy")) await setProxy(zoneId, true);
   else console.log("※ DNS가 프록시 꺼짐이면 위 규칙은 적용되지 않습니다(--proxy로 켬).");

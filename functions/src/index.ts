@@ -2263,8 +2263,41 @@ export const getAdminAccessConfig = onCall(async (request) => {
   };
 });
 
-/** 허용 IP 목록 교체. 지금 접속한 IP가 빠지면 최고 관리자 자신이 다음 로그인부터 잠기므로 거부한다. */
-export const setAdminAllowedIps = onCall(async (request) => {
+// Cloudflare WAF가 /admin* 경로를 허용 IP 외에는 막는데(scripts/admin-lock/cloudflare.mjs), 그 기준 목록을 이
+// 함수가 Firestore 목록과 같게 맞춘다. 토큰은 "계정 필터 목록 편집" 권한 하나만 가진 전용 토큰이다(IP 제한 없음 —
+// Cloud Functions의 나가는 IP는 고정이 아니다).
+const CF_LIST_TOKEN = defineSecret("CF_LIST_TOKEN");
+const CF_ACCOUNT_ID = "0d2405d72fce07aac5c2802e186eb975";
+const CF_LIST_NAME = "aura_admin_allow";
+
+/** Cloudflare IP 목록을 ips로 교체한다. 실패해도 Firebase 쪽 허용 목록은 이미 저장된 상태라 오류 대신 false를 돌려준다. */
+async function syncCloudflareAllowlist(ips: string[]): Promise<boolean> {
+  try {
+    const headers = { Authorization: `Bearer ${CF_LIST_TOKEN.value()}`, "Content-Type": "application/json" };
+    const base = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/rules/lists`;
+    const lists = (await (await fetch(base, { headers })).json()) as { success: boolean; result?: { id: string; name: string }[] };
+    const list = lists.result?.find((l) => l.name === CF_LIST_NAME);
+    if (!lists.success || !list) {
+      console.error("cloudflare list lookup failed", JSON.stringify(lists).slice(0, 500));
+      return false;
+    }
+    const res = await fetch(`${base}/${list.id}/items`, {
+      method: "PUT",
+      headers,
+      body: JSON.stringify(ips.map((ip) => ({ ip }))),
+    });
+    const body = (await res.json()) as { success: boolean };
+    if (!body.success) console.error("cloudflare list update failed", JSON.stringify(body).slice(0, 500));
+    return body.success === true;
+  } catch (e) {
+    console.error("cloudflare sync error", e);
+    return false;
+  }
+}
+
+/** 허용 IP 목록 교체(Firebase 로그인 차단 함수 + Cloudflare WAF 목록). 지금 접속한 IP가 빠지면 최고 관리자 자신이
+ *  다음 로그인부터 잠기므로 거부한다. */
+export const setAdminAllowedIps = onCall({ secrets: [CF_LIST_TOKEN] }, async (request) => {
   const by = await requireSuperAdmin(request.auth);
   const { ips } = (request.data ?? {}) as { ips?: unknown };
   if (!Array.isArray(ips) || ips.length === 0 || ips.length > 50 || !ips.every(isValidIpEntry)) {
@@ -2283,6 +2316,7 @@ export const setAdminAllowedIps = onCall(async (request) => {
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     updatedBy: by,
   });
-  await logAdminAccountAction(by, "set-allowed-ips", "securityConfig/adminAccess", { allowedIps: list });
-  return { allowedIps: list };
+  const cloudflareSynced = await syncCloudflareAllowlist(list);
+  await logAdminAccountAction(by, "set-allowed-ips", "securityConfig/adminAccess", { allowedIps: list, cloudflareSynced });
+  return { allowedIps: list, cloudflareSynced };
 });

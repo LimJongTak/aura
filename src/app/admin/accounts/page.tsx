@@ -23,7 +23,9 @@ import {
 import { cn } from "@/lib/utils/cn";
 
 function errorMessage(e: unknown): string {
-  if (e instanceof FirebaseError && e.message) return e.message.replace(/^.*?:\s*/, "") || "처리에 실패했습니다.";
+  // Callable 함수 오류(FirebaseError)의 message에는 서버가 보낸 안내 문구가 그대로 들어 있다.
+  if (e instanceof FirebaseError) return e.message || "처리에 실패했습니다.";
+  if (e instanceof Error && e.message) return e.message;
   return "처리에 실패했습니다. 잠시 후 다시 시도해주세요.";
 }
 
@@ -276,7 +278,12 @@ export default function AdminAccountsPage() {
                   .map((s) => s.trim())
                   .filter(Boolean);
                 const saved = await setAdminAllowedIps(ips);
-                return `허용 IP ${saved.length}개를 저장했습니다.`;
+                if (!saved.cloudflareSynced) {
+                  throw new Error(
+                    `허용 IP ${saved.allowedIps.length}개는 저장했지만 Cloudflare 목록 반영에 실패했습니다. 새로 추가한 IP에서는 관리자 페이지가 열리지 않을 수 있으니 시스템 담당자에게 알려주세요.`
+                  );
+                }
+                return `허용 IP ${saved.allowedIps.length}개를 저장했습니다. (Cloudflare 반영 완료)`;
               })
             }
           >

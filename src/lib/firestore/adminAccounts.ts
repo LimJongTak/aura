@@ -37,7 +37,10 @@ const disableFn = httpsCallable<{ uid: string; disabled: boolean }, { ok: boolea
 const resetMfaFn = httpsCallable<{ uid: string }, { ok: boolean }>(functions, "resetAdminMfa");
 const deleteFn = httpsCallable<{ uid: string }, { ok: boolean }>(functions, "deleteAdminAccount");
 const accessFn = httpsCallable<void, AdminAccessConfig>(functions, "getAdminAccessConfig");
-const setIpsFn = httpsCallable<{ ips: string[] }, { allowedIps: string[] }>(functions, "setAdminAllowedIps");
+const setIpsFn = httpsCallable<{ ips: string[] }, { allowedIps: string[]; cloudflareSynced: boolean }>(
+  functions,
+  "setAdminAllowedIps"
+);
 
 export async function listAdminAccounts(): Promise<AdminAccount[]> {
   return (await listFn()).data.accounts;
@@ -67,6 +70,8 @@ export async function getAdminAccessConfig(): Promise<AdminAccessConfig> {
   return (await accessFn()).data;
 }
 
-export async function setAdminAllowedIps(ips: string[]): Promise<string[]> {
-  return (await setIpsFn({ ips })).data.allowedIps;
+/** Firebase 허용 목록을 저장하고 Cloudflare WAF 목록도 맞춘다. cloudflareSynced가 false면 관리자 페이지가
+ *  Cloudflare에서 막힐 수 있다(로그인 자체는 Firebase 목록 기준). */
+export async function setAdminAllowedIps(ips: string[]): Promise<{ allowedIps: string[]; cloudflareSynced: boolean }> {
+  return (await setIpsFn({ ips })).data;
 }
