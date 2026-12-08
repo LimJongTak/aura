@@ -16,11 +16,12 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 
 /** 관리자 2단계 인증(인증 앱 OTP) 최초 등록 화면. 등록 전에는 규칙·함수가 관리자 권한을 인정하지 않으므로
- *  관리자 화면 대신 이 화면만 보인다. 비밀 키를 외부 QR 서비스로 보내지 않도록 QR 이미지는 만들지 않고,
- *  인증 앱의 "설정 키 입력"(또는 휴대폰에서 otpauth 링크)으로 등록한다. */
+ *  관리자 화면 대신 이 화면만 보인다. QR 코드는 브라우저 안에서 직접 그려서(qrcode 라이브러리) 비밀 키가 외부
+ *  QR 서비스로 나가지 않게 한다. QR을 못 쓰면 "설정 키 입력"이나 휴대폰의 otpauth 링크로도 등록할 수 있다. */
 export function TotpEnrollment({ user }: { user: User }) {
   const router = useRouter();
   const [secret, setSecret] = useState<TotpSecret | null>(null);
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -35,7 +36,16 @@ export function TotpEnrollment({ user }: { user: User }) {
     setLoading(true);
     try {
       const session = await multiFactor(user).getSession();
-      setSecret(await TotpMultiFactorGenerator.generateSecret(session));
+      const next = await TotpMultiFactorGenerator.generateSecret(session);
+      setSecret(next);
+      try {
+        const QRCode = await import("qrcode");
+        setQrDataUrl(
+          await QRCode.toDataURL(otpauthUrl(next), { width: 220, margin: 1, errorCorrectionLevel: "M" })
+        );
+      } catch {
+        setQrDataUrl(null); // QR을 못 그려도 설정 키로 등록할 수 있다.
+      }
     } catch (e) {
       if (e instanceof FirebaseError && e.code === "auth/requires-recent-login") {
         setError("보안을 위해 방금 로그인한 상태에서만 등록할 수 있습니다. 다시 로그인한 뒤 바로 등록해주세요.");
@@ -47,6 +57,10 @@ export function TotpEnrollment({ user }: { user: User }) {
     } finally {
       setLoading(false);
     }
+  }
+
+  function otpauthUrl(s: TotpSecret) {
+    return s.generateQrCodeUrl(user.email ?? "admin", "AURA 관리자");
   }
 
   async function finish(e: React.FormEvent) {
@@ -84,16 +98,26 @@ export function TotpEnrollment({ user }: { user: User }) {
         ) : (
           <form onSubmit={finish} className="flex flex-col gap-4">
             <ol className="list-decimal space-y-2 pl-5 text-sm text-foreground">
-              <li>휴대폰 인증 앱에서 계정 추가 → &quot;설정 키 입력&quot;을 고릅니다.</li>
               <li>
-                계정 이름은 자유롭게(예: AURA 관리자), 키는 아래 값을 입력하고 &quot;시간 기준&quot;으로 둡니다.
+                휴대폰 인증 앱에서 계정 추가 → &quot;QR 코드 스캔&quot;으로 아래 코드를 찍습니다.
+                {qrDataUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element -- 브라우저에서 만든 data URL이라 next/image 최적화 대상이 아니다.
+                  <img
+                    src={qrDataUrl}
+                    alt="인증 앱 등록용 QR 코드"
+                    width={220}
+                    height={220}
+                    className="mt-2 rounded-lg border border-border bg-white p-2"
+                  />
+                )}
+              </li>
+              <li>
+                스캔이 안 되면 &quot;설정 키 입력&quot;을 골라 계정 이름은 자유롭게(예: AURA 관리자), 키는 아래 값을
+                입력하고 &quot;시간 기준&quot;으로 둡니다.
                 <code className="mt-1 block break-all rounded-lg bg-surface px-3 py-2 font-mono text-sm">
                   {secret.secretKey}
                 </code>
-                <a
-                  href={secret.generateQrCodeUrl(user.email ?? "admin", "AURA 관리자")}
-                  className="mt-1 inline-block text-xs font-semibold text-primary underline"
-                >
+                <a href={otpauthUrl(secret)} className="mt-1 inline-block text-xs font-semibold text-primary underline">
                   이 휴대폰의 인증 앱으로 바로 열기
                 </a>
               </li>
