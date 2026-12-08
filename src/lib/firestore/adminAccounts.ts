@@ -1,0 +1,72 @@
+import { httpsCallable } from "firebase/functions";
+import { functions } from "@/lib/firebase/client";
+
+/** 관리자 계정·허용 IP 관리(최고 관리자 전용). 모든 권한 확인은 Cloud Functions(requireSuperAdmin)가 한다. */
+
+export interface AdminAccount {
+  uid: string;
+  email: string | null;
+  name: string | null;
+  role: "super" | "staff";
+  disabled: boolean;
+  mfaEnrolled: boolean;
+  lastSignInAt: string | null;
+  createdAt: string | null;
+}
+
+export interface AdminSignInLog {
+  email: string | null;
+  ip: string | null;
+  allowed: boolean;
+  at: string | null;
+}
+
+export interface AdminAccessConfig {
+  allowedIps: string[];
+  myIp: string;
+  logs: AdminSignInLog[];
+}
+
+const listFn = httpsCallable<void, { accounts: AdminAccount[] }>(functions, "listAdminAccounts");
+const createFn = httpsCallable<{ email: string; name: string }, { uid: string; emailSent: boolean }>(
+  functions,
+  "createAdminAccount"
+);
+const resendFn = httpsCallable<{ uid: string }, { ok: boolean }>(functions, "resendAdminSetupEmail");
+const disableFn = httpsCallable<{ uid: string; disabled: boolean }, { ok: boolean }>(functions, "setAdminDisabled");
+const resetMfaFn = httpsCallable<{ uid: string }, { ok: boolean }>(functions, "resetAdminMfa");
+const deleteFn = httpsCallable<{ uid: string }, { ok: boolean }>(functions, "deleteAdminAccount");
+const accessFn = httpsCallable<void, AdminAccessConfig>(functions, "getAdminAccessConfig");
+const setIpsFn = httpsCallable<{ ips: string[] }, { allowedIps: string[] }>(functions, "setAdminAllowedIps");
+
+export async function listAdminAccounts(): Promise<AdminAccount[]> {
+  return (await listFn()).data.accounts;
+}
+
+export async function createAdminAccount(email: string, name: string) {
+  return (await createFn({ email, name })).data;
+}
+
+export async function resendAdminSetupEmail(uid: string) {
+  await resendFn({ uid });
+}
+
+export async function setAdminDisabled(uid: string, disabled: boolean) {
+  await disableFn({ uid, disabled });
+}
+
+export async function resetAdminMfa(uid: string) {
+  await resetMfaFn({ uid });
+}
+
+export async function deleteAdminAccount(uid: string) {
+  await deleteFn({ uid });
+}
+
+export async function getAdminAccessConfig(): Promise<AdminAccessConfig> {
+  return (await accessFn()).data;
+}
+
+export async function setAdminAllowedIps(ips: string[]): Promise<string[]> {
+  return (await setIpsFn({ ips })).data.allowedIps;
+}

@@ -12,13 +12,15 @@ service cloud.firestore {
     //  - TOTP 2단계 인증으로 로그인한 세션: 비밀번호가 유출돼도 인증 앱 없이는 관리자 권한이 없음
     //  - 로그인 후 12시간 이내: 허용 IP 확인(beforeAdminSignIn)은 로그인 때만 돌기 때문에, 허용된 곳에서 받은
     //    refresh token이 유출돼 다른 곳에서 계속 쓰이는 시간을 제한한다
-    //  - admins/{uid} 문서: 클레임만 남은 계정은 문서를 지우는 것으로 즉시 권한 회수
+    //  - admins/{uid} 문서가 있고 정지(disabled)되지 않음: 문서 삭제나 정지로 즉시 권한 회수
+    //    (계정 발급·정지는 최고 관리자 화면 /admin/accounts → Cloud Functions)
     function isAdmin() {
       return isSignedIn() &&
         request.auth.token.get("admin", false) == true &&
         request.auth.token.firebase.get("sign_in_second_factor", "") == "totp" &&
         request.auth.token.auth_time > request.time.toMillis() / 1000 - 43200 &&
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get("disabled", false) != true;
     }
 
     // 신청서에 적힌 studentId 본인이 로그인한 상태에서 쓰는 요청인지 확인한다. 학생 계정은 대부분

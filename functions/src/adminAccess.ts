@@ -59,6 +59,35 @@ export function looksLikeAdminAccount(email: unknown, customClaims: unknown): bo
   return typeof email === "string" && email.toLowerCase().endsWith(ADMIN_EMAIL_DOMAIN);
 }
 
+/** 허용 목록 항목 형식(IPv4, IPv4 CIDR /0~32, IPv6)이 올바른지. */
+export function isValidIpEntry(entry: unknown): entry is string {
+  if (typeof entry !== "string") return false;
+  const e = entry.trim();
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(\/(\d{1,2}))?$/.exec(e);
+  if (v4) {
+    if (v4.slice(1, 5).some((p) => Number(p) > 255)) return false;
+    return v4[6] === undefined || Number(v4[6]) <= 32;
+  }
+  return /^[0-9a-f:]+$/i.test(e) && e.includes(":") && e.length <= 39;
+}
+
+/** 관리자 계정 이메일. 학생 계정 도메인(@s.scnu.ac.kr)은 학생 규칙(isSelf)과 겹치므로 받지 않는다. */
+export function parseAdminEmail(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const email = raw.trim().toLowerCase();
+  if (email.length > 254 || !/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return null;
+  if (email.endsWith("@s.scnu.ac.kr")) return null;
+  return email;
+}
+
+/** 관리자 표시 이름(1~30자, 제어문자 없음). */
+export function parseAdminName(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const name = raw.trim();
+  if (!name || name.length > 30 || /[\u0000-\u001f<>]/.test(name)) return null;
+  return name;
+}
+
 /** 관리자 함수 호출 토큰이 관리자 조건(클레임·2단계 인증·로그인 후 경과 시간)을 모두 갖췄는지.
  *  통과하면 null, 아니면 거부 사유를 돌려준다. */
 export function adminTokenProblem(token: Record<string, unknown> | undefined, nowSeconds: number): string | null {

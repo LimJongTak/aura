@@ -13,6 +13,7 @@ import {
   CalendarDays,
   ClipboardList,
   HelpCircle,
+  KeyRound,
   LayoutDashboard,
   Link2,
   ListTree,
@@ -37,6 +38,8 @@ interface NavItem {
   icon: LucideIcon;
   exact?: boolean;
   badge?: keyof AdminPendingCounts;
+  /** 최고 관리자에게만 보이는 메뉴(서버도 최고 관리자만 허용한다). */
+  superOnly?: boolean;
 }
 
 interface NavGroup {
@@ -88,7 +91,10 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "설정",
-    items: [{ href: "/admin/semesters", label: "학기 관리", icon: CalendarDays }],
+    items: [
+      { href: "/admin/semesters", label: "학기 관리", icon: CalendarDays },
+      { href: "/admin/accounts", label: "관리자 계정", icon: KeyRound, superOnly: true },
+    ],
   },
   {
     label: "도움말",
@@ -109,17 +115,25 @@ function CountDot({ count }: { count: number }) {
   );
 }
 
+function visibleGroups(isSuper: boolean): NavGroup[] {
+  return NAV_GROUPS.map((g) => ({ ...g, items: g.items.filter((item) => isSuper || !item.superOnly) })).filter(
+    (g) => g.items.length > 0
+  );
+}
+
 function MobileAdminNav({
   pathname,
   counts,
   email,
+  groups,
 }: {
   pathname: string;
   counts: AdminPendingCounts;
   email?: string | null;
+  groups: NavGroup[];
 }) {
   const [open, setOpen] = useState(false);
-  const allItems = NAV_GROUPS.flatMap((g) => g.items);
+  const allItems = groups.flatMap((g) => g.items);
   const current = allItems.find((item) => isActive(pathname, item.href, item.exact));
   const CurrentIcon = current?.icon ?? LayoutDashboard;
   const totalCount = allItems.reduce((sum, item) => sum + (item.badge ? counts[item.badge] : 0), 0);
@@ -176,7 +190,7 @@ function MobileAdminNav({
             </button>
           </div>
           <div className="flex-1 overflow-y-auto px-4 pb-8 pt-3">
-            {NAV_GROUPS.map((group) => (
+            {groups.map((group) => (
               <div key={group.label} className="mt-3 first:mt-0">
                 <p className="px-1 pb-1.5 text-xs font-bold text-muted">{group.label}</p>
                 <div className="grid grid-cols-2 gap-2">
@@ -219,20 +233,21 @@ function MobileAdminNav({
   );
 }
 
-export function AdminSidebar({ email }: { email?: string | null }) {
+export function AdminSidebar({ email, isSuper = false }: { email?: string | null; isSuper?: boolean }) {
   const pathname = usePathname();
+  const groups = visibleGroups(isSuper);
   const counts = useAdminPendingCounts(true);
 
   return (
     <>
       {/* 모바일·태블릿: 현재 메뉴 + "메뉴" 버튼 바. 누르면 전체 메뉴를 그룹별로 펼친
           시트가 열린다 (예전 가로 스크롤 탭은 17개 메뉴를 옆으로 넘겨가며 찾아야 했다). */}
-      <MobileAdminNav pathname={pathname} counts={counts} email={email} />
+      <MobileAdminNav pathname={pathname} counts={counts} email={email} groups={groups} />
 
       {/* 데스크톱: 좌측 고정 사이드바 — 그룹별로 소제목을 둔다 */}
       <aside className="hidden w-60 shrink-0 lg:block">
         <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border/70 bg-white p-3">
-          {NAV_GROUPS.map((group) => (
+          {groups.map((group) => (
             <div key={group.label}>
               <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{group.label}</p>
               <div className="flex flex-col gap-0.5">

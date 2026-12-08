@@ -25,7 +25,14 @@ import {
   type ExternalQuestion,
 } from "./externalValidation";
 import { clientIp, type RawRequestLike } from "./requestIp";
-import { adminTokenProblem, isIpAllowed, looksLikeAdminAccount } from "./adminAccess";
+import {
+  adminTokenProblem,
+  isIpAllowed,
+  isValidIpEntry,
+  looksLikeAdminAccount,
+  parseAdminEmail,
+  parseAdminName,
+} from "./adminAccess";
 import { beforeUserSignedIn } from "firebase-functions/v2/identity";
 import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
@@ -179,13 +186,23 @@ async function consumeRateLimit(
 
 /** 관리자 함수 공통 확인. firestore.rules의 isAdmin()과 같은 조건이다: admin 클레임(Admin SDK만 심을 수 있음) +
  *  TOTP 2단계 인증으로 로그인한 세션 + 로그인 후 12시간 이내 + admins/{uid} 문서 존재. 허용 IP 확인은
- *  로그인 시점에 beforeAdminSignIn이 한다. */
-async function requireAdminAuth(auth: CallableRequest["auth"]): Promise<void> {
+ *  로그인 시점에 beforeAdminSignIn이 한다. 정지된(disabled) 관리자 문서는 권한이 없다. */
+async function requireAdminAuth(auth: CallableRequest["auth"]): Promise<FirebaseFirestore.DocumentData> {
   if (!auth?.uid) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
   const problem = adminTokenProblem(auth.token as unknown as Record<string, unknown>, Math.floor(Date.now() / 1000));
   if (problem) throw new HttpsError("permission-denied", problem);
   const doc = await admin.firestore().collection("admins").doc(auth.uid).get();
-  if (!doc.exists) throw new HttpsError("permission-denied", "관리자 권한이 없습니다.");
+  if (!doc.exists || doc.data()?.disabled === true) throw new HttpsError("permission-denied", "관리자 권한이 없습니다.");
+  return doc.data() ?? {};
+}
+
+/** 최고 관리자(관리자 계정·허용 IP 관리 권한)만. superAdmin 클레임 + admins 문서 role "super"를 모두 본다. */
+async function requireSuperAdmin(auth: CallableRequest["auth"]): Promise<string> {
+  const data = await requireAdminAuth(auth);
+  if (auth?.token.superAdmin !== true || data.role !== "super") {
+    throw new HttpsError("permission-denied", "최고 관리자만 할 수 있습니다.");
+  }
+  return auth.uid;
 }
 
 /** 6자리 인증번호를 생성해 Firestore에 저장하고 학생의 학교 이메일로 발송한다. */
@@ -2058,4 +2075,214 @@ export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3" 
   if (!allowed) {
     throw new HttpsError("permission-denied", "허용되지 않은 위치에서의 관리자 로그인입니다.");
   }
+});
+
+// ───────────────────────── 관리자 계정·허용 IP 관리 (최고 관리자 전용) ─────────────────────────
+
+const HTML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => HTML_ESCAPES[c] ?? c);
+}
+
+async function logAdminAccountAction(by: string, action: string, target: string, detail?: Record<string, unknown>) {
+  await admin.firestore().collection("adminAccountLogs").add({
+    by,
+    action,
+    target,
+    detail: detail ?? null,
+    at: admin.firestore.FieldValue.serverTimestamp(),
+  });
+}
+
+/** 비밀번호 설정 링크를 담당자 메일로 보낸다. 링크는 Firebase 기본 재설정 화면으로 연결된다. */
+async function sendAdminSetupEmail(email: string, name: string): Promise<void> {
+  const link = await admin.auth().generatePasswordResetLink(email);
+  await new Resend(RESEND_API_KEY.value()).emails.send({
+    from: "A.U.R.A 마일리지 <aura@axlab.scnuai.com>",
+    to: email,
+    subject: "[A.U.R.A 마일리지] 관리자 계정 비밀번호 설정 안내",
+    html: `
+      <div style="font-family: sans-serif; max-width: 520px; margin: 0 auto; padding: 24px;">
+        <p style="color:#1a56a8; font-weight:700; font-size:14px;">국립순천대학교 AI인재양성부트캠프사업단</p>
+        <h1 style="font-size:20px;">${escapeHtml(name)}님, A.U.R.A 관리자 계정이 발급되었습니다</h1>
+        <ol style="color:#333; line-height:1.7; padding-left:20px;">
+          <li>아래 버튼을 눌러 비밀번호를 정해주세요. (12자 이상 권장, 링크는 1시간 동안 유효)</li>
+          <li><a href="https://aura.scnuai.com/admin/login">aura.scnuai.com/admin/login</a>에서 이메일 주소 전체와 새 비밀번호로 로그인합니다.</li>
+          <li>처음 로그인하면 휴대폰 인증 앱(Google/Microsoft Authenticator)을 등록합니다. 이후 로그인 때마다 인증 앱의 6자리 번호가 필요합니다.</li>
+        </ol>
+        <p style="margin:24px 0;"><a href="${escapeHtml(link)}" style="background:#1a56a8;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:700;">비밀번호 설정하기</a></p>
+        <p style="color:#999; font-size:12px;">관리자 로그인은 사업단이 허용한 장소(IP)에서만 가능합니다. 로그인이 막히면 최고 관리자에게 문의해주세요.<br/>본인이 요청하지 않은 메일이라면 무시해주세요.</p>
+      </div>
+    `,
+  });
+}
+
+/** 관리자 계정 목록(최고 관리자 전용). */
+export const listAdminAccounts = onCall(async (request) => {
+  await requireSuperAdmin(request.auth);
+  const snap = await admin.firestore().collection("admins").get();
+  const users = snap.empty ? [] : (await admin.auth().getUsers(snap.docs.map((d) => ({ uid: d.id })))).users;
+  const byUid = new Map(users.map((u) => [u.uid, u]));
+  return {
+    accounts: snap.docs.map((d) => {
+      const data = d.data();
+      const u = byUid.get(d.id);
+      return {
+        uid: d.id,
+        email: u?.email ?? data.email ?? null,
+        name: (data.name as string | undefined) ?? null,
+        role: data.role === "super" ? "super" : "staff",
+        disabled: data.disabled === true || u?.disabled === true,
+        mfaEnrolled: (u?.multiFactor?.enrolledFactors?.length ?? 0) > 0,
+        lastSignInAt: u?.metadata.lastSignInTime ?? null,
+        createdAt: u?.metadata.creationTime ?? null,
+      };
+    }),
+  };
+});
+
+/** 담당자 관리자 계정 발급: Auth 계정(무작위 비밀번호) + admin 클레임 + admins 문서, 비밀번호 설정 메일 발송. */
+export const createAdminAccount = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { email: rawEmail, name: rawName } = (request.data ?? {}) as { email?: unknown; name?: unknown };
+  const email = parseAdminEmail(rawEmail);
+  const name = parseAdminName(rawName);
+  if (!email) throw new HttpsError("invalid-argument", "이메일 형식이 올바르지 않습니다. (학생 메일 @s.scnu.ac.kr은 쓸 수 없습니다)");
+  if (!name) throw new HttpsError("invalid-argument", "이름을 1~30자로 입력해주세요.");
+  try {
+    await admin.auth().getUserByEmail(email);
+    throw new HttpsError("already-exists", "이미 이 이메일로 만든 계정이 있습니다.");
+  } catch (e) {
+    if (e instanceof HttpsError) throw e;
+    if ((e as { code?: string }).code !== "auth/user-not-found") throw e;
+  }
+  const user = await admin.auth().createUser({
+    email,
+    // 인증 앱(TOTP) 등록에 필요. 비밀번호 설정 메일을 받아야 로그인할 수 있으므로 메일 소유는 그때 확인된다.
+    emailVerified: true,
+    password: crypto.randomBytes(32).toString("base64url"),
+    displayName: name,
+  });
+  await admin.auth().setCustomUserClaims(user.uid, { admin: true });
+  await admin.firestore().collection("admins").doc(user.uid).set({
+    email,
+    name,
+    role: "staff",
+    disabled: false,
+    createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdBy: by,
+  });
+  await logAdminAccountAction(by, "create", user.uid, { email, name });
+  try {
+    await sendAdminSetupEmail(email, name);
+  } catch (e) {
+    console.error("admin setup email failed", e);
+    return { uid: user.uid, emailSent: false };
+  }
+  return { uid: user.uid, emailSent: true };
+});
+
+/** 화면에서 바꿀 수 있는 담당자 계정인지(최고 관리자 계정은 대상이 아님). */
+async function staffTarget(uid: unknown): Promise<{ uid: string; data: FirebaseFirestore.DocumentData }> {
+  if (typeof uid !== "string" || !/^[A-Za-z0-9]{1,128}$/.test(uid)) {
+    throw new HttpsError("invalid-argument", "대상 계정이 올바르지 않습니다.");
+  }
+  const snap = await admin.firestore().collection("admins").doc(uid).get();
+  if (!snap.exists) throw new HttpsError("not-found", "관리자 계정을 찾을 수 없습니다.");
+  if (snap.data()?.role === "super") {
+    throw new HttpsError("failed-precondition", "최고 관리자 계정은 화면에서 바꿀 수 없습니다.");
+  }
+  return { uid, data: snap.data() ?? {} };
+}
+
+/** 비밀번호 설정 메일 다시 보내기(분실·링크 만료). */
+export const resendAdminSetupEmail = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { uid } = await staffTarget((request.data ?? {}).uid);
+  const user = await admin.auth().getUser(uid);
+  if (!user.email) throw new HttpsError("failed-precondition", "계정에 이메일이 없습니다.");
+  await sendAdminSetupEmail(user.email, user.displayName ?? user.email);
+  await logAdminAccountAction(by, "resend-setup", uid);
+  return { ok: true };
+});
+
+/** 담당자 계정 정지/해제. 정지하면 즉시 규칙·함수에서 권한이 사라지고 로그인 세션도 끊긴다. */
+export const setAdminDisabled = onCall(async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { uid: rawUid, disabled } = (request.data ?? {}) as { uid?: unknown; disabled?: unknown };
+  if (typeof disabled !== "boolean") throw new HttpsError("invalid-argument", "disabled 값이 필요합니다.");
+  const { uid } = await staffTarget(rawUid);
+  await admin.firestore().collection("admins").doc(uid).update({ disabled });
+  await admin.auth().updateUser(uid, { disabled });
+  if (disabled) await admin.auth().revokeRefreshTokens(uid);
+  await logAdminAccountAction(by, disabled ? "disable" : "enable", uid);
+  return { ok: true };
+});
+
+/** 담당자 인증 앱 초기화(휴대폰 분실·교체). 다음 로그인 때 다시 등록한다. */
+export const resetAdminMfa = onCall(async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { uid } = await staffTarget((request.data ?? {}).uid);
+  await admin.auth().updateUser(uid, { multiFactor: { enrolledFactors: null } });
+  await admin.auth().revokeRefreshTokens(uid);
+  await logAdminAccountAction(by, "reset-mfa", uid);
+  return { ok: true };
+});
+
+/** 담당자 계정 삭제(관리자 권한 문서 + 로그인 계정). 되돌릴 수 없다. */
+export const deleteAdminAccount = onCall(async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { uid, data } = await staffTarget((request.data ?? {}).uid);
+  await admin.firestore().collection("admins").doc(uid).delete();
+  await admin.auth().deleteUser(uid);
+  await logAdminAccountAction(by, "delete", uid, { email: data.email ?? null, name: data.name ?? null });
+  return { ok: true };
+});
+
+/** 허용 IP 목록·내 현재 IP·최근 관리자 로그인 기록. */
+export const getAdminAccessConfig = onCall(async (request) => {
+  await requireSuperAdmin(request.auth);
+  const db = admin.firestore();
+  const [config, logs] = await Promise.all([
+    db.collection("securityConfig").doc("adminAccess").get(),
+    db.collection("adminSignInLogs").orderBy("at", "desc").limit(30).get(),
+  ]);
+  return {
+    allowedIps: (config.data()?.allowedIps as string[] | undefined) ?? [],
+    myIp: clientIp(request as RawRequestLike),
+    logs: logs.docs.map((d) => {
+      const l = d.data();
+      return {
+        email: l.email ?? null,
+        ip: l.ip ?? null,
+        allowed: l.allowed === true,
+        at: (l.at as FirebaseFirestore.Timestamp | undefined)?.toDate().toISOString() ?? null,
+      };
+    }),
+  };
+});
+
+/** 허용 IP 목록 교체. 지금 접속한 IP가 빠지면 최고 관리자 자신이 다음 로그인부터 잠기므로 거부한다. */
+export const setAdminAllowedIps = onCall(async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { ips } = (request.data ?? {}) as { ips?: unknown };
+  if (!Array.isArray(ips) || ips.length === 0 || ips.length > 50 || !ips.every(isValidIpEntry)) {
+    throw new HttpsError("invalid-argument", "IP 형식이 올바르지 않습니다. (예: 211.227.152.209, 203.0.113.0/24)");
+  }
+  const list = [...new Set(ips.map((ip) => ip.trim()))];
+  const myIp = clientIp(request as RawRequestLike);
+  if (!isIpAllowed(myIp, list)) {
+    throw new HttpsError(
+      "failed-precondition",
+      `지금 접속한 IP(${myIp})가 목록에 없으면 다음 로그인부터 잠깁니다. 포함해서 저장해주세요.`
+    );
+  }
+  await admin.firestore().collection("securityConfig").doc("adminAccess").set({
+    allowedIps: list,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedBy: by,
+  });
+  await logAdminAccountAction(by, "set-allowed-ips", "securityConfig/adminAccess", { allowedIps: list });
+  return { allowedIps: list };
 });
