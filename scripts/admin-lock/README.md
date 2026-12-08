@@ -10,13 +10,16 @@
 ## 처음 적용 순서 (순서가 바뀌면 관리자가 잠김)
 
 1. 콘솔 Authentication > 설정 > **Identity Platform으로 업그레이드** (차단 함수·MFA에 필요)
-2. `node scripts/admin-lock/rotate-admin-password.mjs` — 강한 비밀번호로 교체 + 기존 세션 끊기
-3. `node scripts/admin-lock/configure-admin-access.mjs --set <허용 IP...>`
-4. `node scripts/admin-lock/set-admin-claims.mjs --apply [--email-for <uid>=<실제 이메일>]`
-5. `node scripts/admin-lock/enable-totp-mfa.mjs --apply`
-6. 배포: `NODE_OPTIONS=--dns-result-order=ipv4first npx firebase deploy --only functions,firestore:rules,storage`
-   + main 머지(App Hosting 자동 배포)
-7. 관리자 로그인 → 2단계 등록 화면에서 인증 앱 등록 → OTP로 다시 로그인
+2. `node scripts/admin-lock/configure-admin-access.mjs --set <허용 IP...>`
+3. `node scripts/admin-lock/enable-totp-mfa.mjs --apply`
+4. main 머지·푸시(App Hosting 자동 배포) — 새 로그인 화면이 올라간 뒤에:
+   - `node scripts/admin-lock/set-admin-claims.mjs --apply [--email-for <uid>=<실제 이메일>]`
+     (이전 로그인 화면은 아이디 뒤에 @aura.local을 붙이므로, 이메일 변경은 새 화면 배포 후에)
+   - `node scripts/admin-lock/rotate-admin-password.mjs <관리자 이메일> --random-and-reset`
+     (기존 비밀번호 즉시 무효화 + 재설정 메일 발송 → 관리자가 메일에서 새 비밀번호 설정)
+5. 관리자 로그인 → 2단계 등록 화면에서 인증 앱 등록 → OTP로 다시 로그인
+6. 규칙·함수 배포: `NODE_OPTIONS=--dns-result-order=ipv4first npx firebase deploy --only functions,firestore:rules,storage`
+7. 차단 함수 배포 후 `gcloud run services get-iam-policy beforeadminsignin` 확인(첫 배포가 IAM 없이 끝나는 경우가 있었음)
 8. (선택) `CLOUDFLARE_API_TOKEN=... node scripts/admin-lock/cloudflare.mjs apply --ips <IP> [--email <메일>] [--proxy]`
    Access를 쓰면 출력된 `CF_ACCESS_TEAM_DOMAIN`·`CF_ACCESS_AUD`를 apphosting.yaml env에 추가
 
