@@ -2273,7 +2273,7 @@ const CF_LIST_NAME = "aura_admin_allow";
 /** Cloudflare IP 목록을 ips로 교체한다. 실패해도 Firebase 쪽 허용 목록은 이미 저장된 상태라 오류 대신 false를 돌려준다. */
 async function syncCloudflareAllowlist(ips: string[]): Promise<boolean> {
   try {
-    const headers = { Authorization: `Bearer ${CF_LIST_TOKEN.value()}`, "Content-Type": "application/json" };
+    const headers = { Authorization: `Bearer ${CF_LIST_TOKEN.value().trim()}`, "Content-Type": "application/json" };
     const base = `https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT_ID}/rules/lists`;
     const lists = (await (await fetch(base, { headers })).json()) as { success: boolean; result?: { id: string; name: string }[] };
     const list = lists.result?.find((l) => l.name === CF_LIST_NAME);
