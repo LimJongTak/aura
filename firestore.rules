@@ -78,6 +78,16 @@ service cloud.firestore {
       );
     }
 
+    // 학생이 신청하는 점수가 활동기준표의 그 활동 점수와 같은지. 화면을 우회해 10점 활동을 50점으로 신청하는 걸 막는다.
+    // 활동기준(activityStandards) 문서 ID는 이름을 가공해 만들어 규칙에서 다시 계산하기 어렵기 때문에,
+    // "구분|활동명" → 점수 색인(mileageScoreIndex/current)을 따로 둔다. 기준표를 바꾸면
+    // scripts/build-mileage-score-index.mjs로 색인을 다시 만든다.
+    function matchesStandardScore(data) {
+      let scores = get(/databases/$(database)/documents/mileageScoreIndex/current).data.scores;
+      let key = data.category + "|" + data.activityName;
+      return key in scores && scores[key] == data.mileage;
+    }
+
     // 현재 학기 및 마일리지 신청 기간의 단일 진실 공급원. semesters 컬렉션에서
     // 관리자가 "현재 학기"로 지정할 때마다 이 문서도 함께 갱신된다 — 마일리지
     // 신청 마감을 클라이언트가 보낸 값이 아니라 항상 서버에 저장된 이 값으로
@@ -134,6 +144,12 @@ service cloud.firestore {
     }
 
     match /subjectMaster/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // 활동기준 점수 색인(matchesStandardScore용) — activityStandards와 같은 공개 참조 데이터. 스크립트(Admin SDK)만 쓴다.
+    match /mileageScoreIndex/{id} {
       allow read: if true;
       allow write: if false;
     }
@@ -327,6 +343,7 @@ service cloud.firestore {
               )
             ) &&
             request.resource.data.mileage <= 50 &&
+            matchesStandardScore(request.resource.data) &&
             // 관리자가 설정한 현재 학기의 마일리지 신청 기간 내에만 접수한다.
             request.resource.data.semester == currentSemester().semesterName &&
             request.time >= currentSemester().mileageApplyStart &&

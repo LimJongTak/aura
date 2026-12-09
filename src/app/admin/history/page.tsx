@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpenCheck, Download, FileText, Search, Sparkles, Users2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -416,7 +417,7 @@ export default function AdminHistoryPage() {
                       )}
                       <div className="mt-2 flex flex-wrap items-center gap-1.5">
                         {a.evidenceFileUrl ? (
-                          <a
+                          <StorageFileLink
                             href={a.evidenceFileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -424,7 +425,7 @@ export default function AdminHistoryPage() {
                           >
                             <FileText size={12} /> 증빙 보기
                             <ExternalUrlNotice url={a.evidenceFileUrl} />
-                          </a>
+                          </StorageFileLink>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted">
                             <FileText size={12} /> 증빙 없음
@@ -493,7 +494,7 @@ export default function AdminHistoryPage() {
                         <Badge tone="muted">{a.level}</Badge>
                         <StatusBadge status={a.status} />
                         {a.transcriptFileUrl ? (
-                          <a
+                          <StorageFileLink
                             href={a.transcriptFileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -501,7 +502,7 @@ export default function AdminHistoryPage() {
                           >
                             <FileText size={12} /> 성적증명서
                             <ExternalUrlNotice url={a.transcriptFileUrl} />
-                          </a>
+                          </StorageFileLink>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted">
                             <FileText size={12} /> 성적증명서 없음

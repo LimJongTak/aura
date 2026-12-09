@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -480,7 +481,7 @@ export default function AdminPage() {
                       )}
                       <div className="mt-2">
                         {a.evidenceFileUrl ? (
-                          <a
+                          <StorageFileLink
                             href={a.evidenceFileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -488,7 +489,7 @@ export default function AdminPage() {
                           >
                             <FileText size={12} /> 증빙 보기
                             <ExternalUrlNotice url={a.evidenceFileUrl} />
-                          </a>
+                          </StorageFileLink>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted">
                             <FileText size={12} /> 증빙 없음
@@ -559,7 +560,7 @@ export default function AdminPage() {
                         <Badge tone="muted">{a.targetSemester}</Badge>
                         <Badge tone="muted">{a.level}</Badge>
                         {a.transcriptFileUrl ? (
-                          <a
+                          <StorageFileLink
                             href={a.transcriptFileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -567,7 +568,7 @@ export default function AdminPage() {
                           >
                             <FileText size={12} /> 성적증명서
                             <ExternalUrlNotice url={a.transcriptFileUrl} />
-                          </a>
+                          </StorageFileLink>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted">
                             <FileText size={12} /> 성적증명서 없음
@@ -691,7 +692,7 @@ export default function AdminPage() {
                         <Badge tone="muted">{e.targetSemester}</Badge>
                         <Badge tone="muted">{e.level}</Badge>
                         {e.transcriptFileUrl ? (
-                          <a
+                          <StorageFileLink
                             href={e.transcriptFileUrl}
                             target="_blank"
                             rel="noopener noreferrer"
@@ -699,7 +700,7 @@ export default function AdminPage() {
                           >
                             <FileText size={12} /> 성적증명서
                             <ExternalUrlNotice url={e.transcriptFileUrl} />
-                          </a>
+                          </StorageFileLink>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-full border border-border px-2.5 py-1 text-xs font-semibold text-muted">
                             <FileText size={12} /> 성적증명서 없음

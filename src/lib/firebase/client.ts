@@ -1,4 +1,5 @@
 import { type FirebaseApp, getApps, initializeApp } from "firebase/app";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
 import { type Auth, getAuth } from "firebase/auth";
 import { type Firestore, getFirestore } from "firebase/firestore";
 import { type FirebaseStorage, getStorage } from "firebase/storage";
@@ -29,6 +30,17 @@ const isBrowser = typeof window !== "undefined";
 const canInit = isBrowser && firebaseConfigured;
 
 export const firebaseApp = canInit ? getFirebaseApp() : (undefined as unknown as FirebaseApp);
+
+// App Check(reCAPTCHA Enterprise): 이 사이트의 실제 브라우저에서 온 호출임을 Cloud Functions에 증명한다 —
+// 로그인 없이 부르는 함수(인증 메일 발송·외부인 신청 등)를 봇이 대량으로 부르지 못하게 하는 용도.
+// 키가 없으면(로컬 개발 등) 켜지 않는다. 서버의 확인 강도는 functions의 APP_CHECK_MODE로 정한다.
+const appCheckSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY;
+if (canInit && appCheckSiteKey) {
+  initializeAppCheck(firebaseApp, {
+    provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+    isTokenAutoRefreshEnabled: true,
+  });
+}
 export const auth: Auth = canInit ? getAuth(firebaseApp) : (undefined as unknown as Auth);
 if (canInit) auth.languageCode = "ko";
 export const db: Firestore = canInit ? getFirestore(firebaseApp) : (undefined as unknown as Firestore);

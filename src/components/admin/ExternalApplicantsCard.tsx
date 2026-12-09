@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useMemo, useState } from "react";
 import { Download, Eye, Pencil, ShieldCheck, Trash2, X } from "lucide-react";
 import { ApplicantEditForm, type EditField } from "@/components/admin/ApplicantEditForm";
@@ -408,9 +409,9 @@ export function ExternalApplicantsCard({
                 <dt className="text-xs font-bold text-muted">신청서</dt>
                 <dd className="mt-1 break-words text-sm">
                   {detail.fileUrl ? (
-                    <a href={detail.fileUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">
+                    <StorageFileLink href={detail.fileUrl} target="_blank" rel="noopener noreferrer" className="font-semibold text-primary hover:underline">
                       {detail.app.applicationFileName || "파일"}
-                    </a>
+                    </StorageFileLink>
                   ) : (
                     <span className="text-muted">{detail.app.applicationFilePath ? "파일을 불러오지 못했어요" : "(첨부 안 함)"}</span>
                   )}

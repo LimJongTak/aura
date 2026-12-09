@@ -34,7 +34,8 @@ import {
   parseAdminName,
 } from "./adminAccess";
 import { beforeUserSignedIn } from "firebase-functions/v2/identity";
-import { defineSecret } from "firebase-functions/params";
+import { defineSecret, defineString } from "firebase-functions/params";
+import * as logger from "firebase-functions/logger";
 import * as admin from "firebase-admin";
 import { Resend } from "resend";
 import * as crypto from "node:crypto";
@@ -171,14 +172,36 @@ function isDocId(v: unknown): v is string {
   return typeof v === "string" && v.length > 0 && v.length <= 128 && !v.includes("/") && v !== "." && v !== "..";
 }
 
+/**
+ * App Check(reCAPTCHA Enterprise) — 로그인 없이 부르는 함수를 이 사이트의 실제 브라우저에서만 부를 수 있게 한다.
+ * IP를 바꿔 가며 인증 메일을 대량 발송하게 하는 봇은 IP별 제한만으로는 막지 못한다.
+ * APP_CHECK_MODE(functions/.env): "off" | "monitor"(토큰 없는 호출을 기록만) | "enforce"(거부).
+ * 사이트에 reCAPTCHA 키를 넣어 배포하고 monitor로 정상 호출에 토큰이 붙는 걸 확인한 뒤 enforce로 바꾼다.
+ */
+const APP_CHECK_MODE = defineString("APP_CHECK_MODE", { default: "off" });
+
+type AppCheckedRequest = RawRequestLike & { app?: { appId: string } };
+
+function appCheckPassed(request: AppCheckedRequest, name: string): boolean {
+  // onCall은 토큰이 붙어 있으면 검증한 뒤에만 request.app을 채운다(위조·만료 토큰은 함수 진입 전에 거부).
+  if (request.app) return true;
+  const mode = APP_CHECK_MODE.value();
+  if (mode === "off") return true;
+  logger.warn("App Check 토큰 없는 호출", { fn: name, mode });
+  return mode !== "enforce";
+}
+
 /** 로그인 없이 부르는 함수의 남용(대량 등록·이름 대조 등)을 막기 위한 IP별 호출 횟수 제한.
  *  IP는 해시로만 저장한다. 학교 와이파이처럼 여러 학생이 한 IP를 쓰는 경우를 고려해 넉넉히 잡는다. */
 async function enforceRateLimit(
-  request: RawRequestLike,
+  request: AppCheckedRequest,
   name: string,
   limit: number,
   windowSeconds: number
 ): Promise<void> {
+  if (!appCheckPassed(request, name)) {
+    throw new HttpsError("failed-precondition", "브라우저 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해주세요.");
+  }
   if (!(await consumeRateLimit(request, name, limit, windowSeconds))) {
     throw new HttpsError("resource-exhausted", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
   }
@@ -1310,6 +1333,8 @@ export const recordView = onCall(async (request) => {
     throw new HttpsError("invalid-argument", "programId 형식이 올바르지 않습니다.");
   }
   const db = admin.firestore();
+  // 통계 부풀리기 봇은 조용히 세지 않는다(오류를 내면 방문자 화면만 시끄러워진다).
+  if (!appCheckPassed(request, "recordView")) return { counted: false };
 
   if (typeof programId === "string") {
     if (!(await consumeRateLimit(request, "recordProgramView", 300, 10 * 60))) return { counted: false };
@@ -2856,3 +2881,32 @@ export const uploadCertificateTemplate = onCall({ memory: "512MiB" }, async (req
   await certSettingsRef().set({ templateUpdatedAt: now, templateUpdatedBy: request.auth!.uid }, { merge: true });
   return { templateUpdatedAt: now };
 });
+
+/**
+ * 학생·외부인이 올린 파일(증빙·성적증명서·신청서)의 공개 다운로드 토큰을 업로드 1시간 뒤 없앤다.
+ * 토큰이 붙은 주소는 Storage 규칙과 상관없이 누구나 열 수 있어, 관리자가 링크를 메신저 등으로 공유하면 영구 공개가
+ * 됐다. 화면은 StorageFileLink(로그인 권한으로 받기)로 파일을 열므로 토큰이 없어도 된다. 업로드 직후에는 신청서에
+ * 주소를 적기 위해 토큰이 필요해서 1시간을 남긴다. 공개 안내물(programs/)은 건드리지 않는다.
+ */
+const PRIVATE_FILE_PREFIXES = ["evidence/", "programApplications/", "externalProgramApplications/"];
+const FILE_TOKEN_GRACE_MS = 60 * 60 * 1000;
+
+export const revokeFileDownloadTokens = onSchedule(
+  { schedule: "every 60 minutes", timeZone: "Asia/Seoul", timeoutSeconds: 540 },
+  async () => {
+    const bucket = admin.storage().bucket(STORAGE_BUCKET);
+    const cutoff = Date.now() - FILE_TOKEN_GRACE_MS;
+    let revoked = 0;
+    for (const prefix of PRIVATE_FILE_PREFIXES) {
+      const [files] = await bucket.getFiles({ prefix });
+      for (const file of files) {
+        const tokens = file.metadata.metadata?.firebaseStorageDownloadTokens;
+        if (!tokens) continue;
+        if (new Date(file.metadata.timeCreated ?? 0).getTime() > cutoff) continue;
+        await file.setMetadata({ metadata: { firebaseStorageDownloadTokens: null } });
+        revoked++;
+      }
+    }
+    if (revoked > 0) logger.info("파일 공개 토큰 제거", { revoked });
+  }
+);

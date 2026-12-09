@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -442,10 +443,10 @@ export default function AdminProgramDetailPage() {
                     )}
                     <td className="max-w-40 px-2 py-3 text-xs">
                       {a.applicationFileUrl ? (
-                        <a href={a.applicationFileUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-primary hover:underline">
+                        <StorageFileLink href={a.applicationFileUrl} target="_blank" rel="noopener noreferrer" className="block truncate text-primary hover:underline">
                           {a.applicationFileName || "파일"}
                           <ExternalUrlNotice url={a.applicationFileUrl} />
-                        </a>
+                        </StorageFileLink>
                       ) : (
                         <span className="text-muted">-</span>
                       )}

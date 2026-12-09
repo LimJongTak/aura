@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -914,7 +915,7 @@ function EmptyState({ text }: { text: string }) {
 function FileLink({ url, label = "보기" }: { url?: string | null; label?: string }) {
   if (!url) return <span className="text-xs text-muted">없음</span>;
   return (
-    <a
+    <StorageFileLink
       href={url}
       target="_blank"
       rel="noopener noreferrer"
@@ -922,7 +923,7 @@ function FileLink({ url, label = "보기" }: { url?: string | null; label?: stri
     >
       <FileText size={12} /> {label}
       <ExternalUrlNotice url={url} />
-    </a>
+    </StorageFileLink>
   );
 }
 

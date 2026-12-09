@@ -18,7 +18,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
-import { deleteObject, getDownloadURL, ref } from "firebase/storage";
+import { deleteObject, ref } from "firebase/storage";
 import { db, functions, storage } from "@/lib/firebase/client";
 import {
   EXTERNAL_SEAT_STATUSES,
@@ -135,10 +135,12 @@ export async function deleteExternalApplicationFile(app: ExternalProgramApplicat
   await deleteObject(ref(storage, app.applicationFilePath)).catch(() => undefined);
 }
 
-/** 관리자 전용 — 외부인 신청서 파일을 여는 임시 링크. Storage 규칙상 관리자만 받을 수 있다. */
+/** 관리자 전용 — 외부인 신청서 파일 위치. 토큰 없는 주소라 그 자체로는 열리지 않고, StorageFileLink가 관리자
+ *  권한(Storage 규칙)으로 받아 연다. getDownloadURL은 영구 공개 토큰을 새로 만들기 때문에 쓰지 않는다. */
 export async function externalApplicationFileUrl(app: ExternalProgramApplication): Promise<string | null> {
   if (!app.applicationFilePath) return null;
-  return getDownloadURL(ref(storage, app.applicationFilePath));
+  const bucket = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+  return `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${encodeURIComponent(app.applicationFilePath)}?alt=media`;
 }
 
 export type ExternalRevealPurpose = "view" | "export" | "signature";

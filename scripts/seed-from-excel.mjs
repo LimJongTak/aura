@@ -103,7 +103,7 @@ async function seedActivityStandards(wb) {
     },
   }));
   await commitInBatches(entries);
-  console.log(`활동기준 → activityStandards: ${entries.length}건`);
+  console.log(`활동기준 → activityStandards: ${entries.length}건 (점수 색인도 갱신하세요: node scripts/build-mileage-score-index.mjs)`);
 }
 
 async function seedSubjectMaster(wb) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { StorageFileLink } from "@/components/StorageFileLink";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -471,14 +472,14 @@ function MyPageContent({ student, isPreview }: { student: Student; isPreview: bo
                           <CriterionMiniBadge label="몰입형" status={criteria.immersive} />
                           <CriterionMiniBadge label="비교과" status={criteria.nonCurricular} />
                           {e.transcriptFileUrl && (
-                            <a
+                            <StorageFileLink
                               href={e.transcriptFileUrl}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="ml-auto text-xs font-semibold text-primary hover:underline"
                             >
                               성적증명서 보기
-                            </a>
+                            </StorageFileLink>
                           )}
                         </div>
                         {e.status === "미충족" && e.note && <ReasonNote label="미충족 사유" text={e.note} />}
