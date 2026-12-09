@@ -18,6 +18,7 @@ import {
   getProgram,
   grantProgramMileage,
   markProgramNonPayment,
+  ProgramGrantPartialError,
   ProgramNotEndedError,
   revealProgramApplicants,
   seatsTaken,
@@ -137,7 +138,9 @@ export default function AdminProgramDetailPage() {
       setModal(null);
     } catch (err) {
       setError(
-        err instanceof ProgramNotEndedError || (err instanceof Error && err.message.includes("미지급"))
+        err instanceof ProgramNotEndedError ||
+          err instanceof ProgramGrantPartialError ||
+          (err instanceof Error && err.message.includes("미지급"))
           ? err.message
           : "처리에 실패했어요. 잠시 후 다시 시도해주세요."
       );

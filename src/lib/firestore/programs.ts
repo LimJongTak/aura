@@ -466,49 +466,99 @@ export async function grantProgramMileage(
   opts: { program: Program; semester: string; amounts?: Record<string, number>; memo?: string }
 ): Promise<void> {
   assertSessionsEnded(apps, opts.program);
-  const batch = writeBatch(db);
   const sessionsById = new Map(opts.program.sessions.map((s) => [s.id, s]));
   const multiSession = opts.program.sessions.length > 1;
   const memo = opts.memo?.trim();
-  for (const a of apps) {
+  const mileageOf = (a: ProgramApplication) => {
     const base = sessionsById.get(a.sessionId)?.mileage ?? 0;
     const custom = opts.amounts?.[a.id];
-    const mileage = custom !== undefined && Number.isFinite(custom) && custom >= 0 ? Math.floor(custom) : base;
-    // 미지급이었다가 지급으로 정정하는 경우를 위해 미지급 사유는 지운다.
-    const update: Record<string, unknown> = { status: "지급완료", note: "", processedAt: serverTimestamp() };
-    if (!a.mileageGranted && mileage > 0) {
-      batch.set(doc(collection(db, "mileageApplications")), {
-        studentId: a.studentId,
-        studentName: a.studentName,
-        category: opts.program.category,
-        // 지급 사유(활동명)는 프로그램명 그대로 — 회차는 비고에 남긴다.
-        activityName: opts.program.title,
-        mileage,
-        evidenceFileUrl: "",
-        status: "승인",
-        source: "bulk",
-        semester: opts.semester,
-        note: [
-          multiSession ? `프로그램 참여 (${a.sessionRound}회차)` : "프로그램 참여",
-          mileage !== base ? `기본 ${base}점 → ${mileage}점` : "",
-          memo ?? "",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        appliedAt: serverTimestamp(),
-        processedAt: serverTimestamp(),
-      });
-      update.mileageGranted = true;
-      update.mileageGrantedAt = serverTimestamp();
-      update.mileageGrantedAmount = mileage;
+    return { base, mileage: custom !== undefined && Number.isFinite(custom) && custom >= 0 ? Math.floor(custom) : base };
+  };
+
+  // Firestore 규칙은 일괄 쓰기 한 번에 문서 조회(exists/get)를 20건까지만 허용한다. 마일리지 기록 생성마다
+  // 학생 문서 존재 확인(exists)이 학생별로 1건씩, 관리자 확인(admins 문서)이 1건 들어가므로 한 배치에 새로
+  // 지급하는 학생을 GRANT_CHUNK_STUDENTS명 이하로 나눠 커밋한다. 앞 묶음이 커밋된 뒤 실패하면 지급된 신청은
+  // mileageGranted가 남아, 다시 시도해도 중복 지급되지 않는다.
+  const chunks: ProgramApplication[][] = [];
+  let current: ProgramApplication[] = [];
+  let students = new Set<string>();
+  for (const a of apps) {
+    const creates = !a.mileageGranted && mileageOf(a).mileage > 0;
+    if (creates && !students.has(a.studentId) && students.size >= GRANT_CHUNK_STUDENTS) {
+      chunks.push(current);
+      current = [];
+      students = new Set();
     }
-    batch.update(doc(db, "programApplications", a.id), update);
-    if (!holdsSeat(a.status)) {
-      batch.update(counterRef(a.programId, a.sessionId), { count: increment(1) });
-    }
+    if (creates) students.add(a.studentId);
+    current.push(a);
   }
-  await batch.commit();
+  if (current.length > 0) chunks.push(current);
+
+  const done: ProgramApplication[] = [];
+  try {
+    for (const chunk of chunks) {
+      await commitGrantChunk(chunk);
+      done.push(...chunk);
+    }
+  } catch (err) {
+    if (done.length > 0) {
+      await notifyProgramMileage(done);
+      throw new ProgramGrantPartialError(done.length, apps.length);
+    }
+    throw err;
+  }
   await notifyProgramMileage(apps);
+
+  async function commitGrantChunk(chunk: ProgramApplication[]) {
+    const batch = writeBatch(db);
+    for (const a of chunk) {
+      const { base, mileage } = mileageOf(a);
+      // 미지급이었다가 지급으로 정정하는 경우를 위해 미지급 사유는 지운다.
+      const update: Record<string, unknown> = { status: "지급완료", note: "", processedAt: serverTimestamp() };
+      if (!a.mileageGranted && mileage > 0) {
+        batch.set(doc(collection(db, "mileageApplications")), {
+          studentId: a.studentId,
+          studentName: a.studentName,
+          category: opts.program.category,
+          // 지급 사유(활동명)는 프로그램명 그대로 — 회차는 비고에 남긴다.
+          activityName: opts.program.title,
+          mileage,
+          evidenceFileUrl: "",
+          status: "승인",
+          source: "bulk",
+          semester: opts.semester,
+          note: [
+            multiSession ? `프로그램 참여 (${a.sessionRound}회차)` : "프로그램 참여",
+            mileage !== base ? `기본 ${base}점 → ${mileage}점` : "",
+            memo ?? "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+          appliedAt: serverTimestamp(),
+          processedAt: serverTimestamp(),
+        });
+        update.mileageGranted = true;
+        update.mileageGrantedAt = serverTimestamp();
+        update.mileageGrantedAmount = mileage;
+      }
+      batch.update(doc(db, "programApplications", a.id), update);
+      if (!holdsSeat(a.status)) {
+        batch.update(counterRef(a.programId, a.sessionId), { count: increment(1) });
+      }
+    }
+    await batch.commit();
+  }
+}
+
+/** 한 배치에 새로 마일리지를 지급하는 학생 수 상한 — 규칙의 일괄 쓰기 문서 조회 한도(20건)에서
+ *  관리자 확인 1건과 여유분을 뺀 값. */
+const GRANT_CHUNK_STUDENTS = 15;
+
+/** 여러 묶음으로 나눠 지급하다 중간에 실패한 경우 — 앞 묶음은 이미 지급됐다. */
+export class ProgramGrantPartialError extends Error {
+  constructor(granted: number, total: number) {
+    super(`${total}명 중 ${granted}명만 지급 처리됐어요. 남은 신청자를 선택해 다시 지급해주세요.`);
+  }
 }
 
 /** 프로그램 종료 후, 지급 요건을 채우지 못한 신청자(중도이탈 등)를 사유와 함께 미지급 처리한다.
