@@ -38,6 +38,29 @@ import { defineSecret } from "firebase-functions/params";
 import * as admin from "firebase-admin";
 import { Resend } from "resend";
 import * as crypto from "node:crypto";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import {
+  birthDateHmac,
+  bundleFileName,
+  compareKoreanNames,
+  completionTermOf,
+  courseOf,
+  formatSerial,
+  hexEqual,
+  inferTrack,
+  isIsoDate,
+  normalizeBirthDate,
+  normalizeSettings,
+  remainingDownloads,
+  renderCertificatesPdf,
+  textEqual,
+  todayKst,
+  type CertificateAssets,
+  type CertificatePrintData,
+  type CertificateSettings,
+  type TrackLike,
+} from "./certificateCore";
 
 admin.initializeApp();
 setGlobalOptions({ region: "asia-northeast3" });
@@ -2356,4 +2379,479 @@ export const setAdminAllowedIps = onCall({ secrets: [CF_LIST_TOKEN] }, async (re
   const cloudflareSynced = await syncCloudflareAllowlist(list);
   await logAdminAccountAction(by, "set-allowed-ips", "securityConfig/adminAccess", { allowedIps: list, cloudflareSynced });
   return { allowedIps: list, cloudflareSynced };
+});
+
+// ---------------------------------------------------------------------------
+// 이수증 — 중고급 이수 장학금이 지급완료된 학생에게 번호를 이어 붙여 이수증을 발급하고, 학생은 관리자가 정한
+// 본인확인(비밀번호 재입력·학교 메일 인증번호·휴대전화 뒤 4자리·생년월일)을 모두 통과해야 PDF를 받는다.
+//  - PDF는 서버에서만 만든다. 직인이 들어간 배경 양식은 공개 저장소에 올리지 않고 Storage
+//    certificateAssets/(클라이언트 규칙 없음 = 접근 불가)에 두어, 빈 양식을 받아 위조하지 못하게 한다.
+//  - 번호는 certificateCounters/{연도}-{접두어}의 next를 트랜잭션으로 올려 겹치지 않게 매기고, 같은 이수 건이
+//    두 번 발급되지 않도록 certificateSourceKeys/{해시}를 함께 만든다.
+//  - 생년월일·휴대전화 뒤 4자리처럼 경우의 수가 적은 값은 학생별 실패 횟수를 대조 전에 올려 대입을 막는다.
+// ---------------------------------------------------------------------------
+
+const CERT_TEMPLATE_PATHS = { jpg: "certificateAssets/template.jpg", png: "certificateAssets/template.png" } as const;
+/** "비밀번호 재입력"으로 인정하는 재인증 후 시간(초) — 학생 화면은 내려받기 직전에 재인증한다. */
+const CERT_REAUTH_SECONDS = 5 * 60;
+const CERT_GUARD_MAX_FAILURES = 5;
+const CERT_GUARD_WINDOW_MS = 30 * 60 * 1000;
+const CERT_GUARD_MAX_DAILY_FAILURES = 10;
+const CERT_GUARD_DAY_MS = 24 * 60 * 60 * 1000;
+/** 한 번에 발급하는 최대 인원 — 트랜잭션 하나의 쓰기 수(인원×2+1)를 넉넉히 한도 안에 둔다. */
+const CERT_ISSUE_BATCH = 200;
+const CERT_ADMIN_RENDER_MAX = 300;
+const CERT_PERIOD_LABEL: Record<string, string> = { day: "하루", week: "7일", month: "30일", total: "전체 기간" };
+
+const certSettingsRef = () => admin.firestore().collection("certificateSettings").doc("config");
+
+async function loadCertificateSettings(): Promise<CertificateSettings> {
+  return normalizeSettings((await certSettingsRef().get()).data());
+}
+
+let certAssetsCache: { assets: CertificateAssets; version: number } | null = null;
+
+/** 배경 양식(Storage)과 글꼴(함수 소스에 포함)을 읽는다. 양식이 바뀌면 settings.templateUpdatedAt이 바뀌어 다시 읽는다. */
+async function loadCertificateAssets(): Promise<CertificateAssets> {
+  const version = Number((await certSettingsRef().get()).data()?.templateUpdatedAt ?? 0);
+  if (certAssetsCache && certAssetsCache.version === version) return certAssetsCache.assets;
+  const bucket = admin.storage().bucket(STORAGE_BUCKET);
+  for (const type of ["jpg", "png"] as const) {
+    const file = bucket.file(CERT_TEMPLATE_PATHS[type]);
+    const [exists] = await file.exists();
+    if (!exists) continue;
+    const [template] = await file.download();
+    const fontDir = path.join(__dirname, "..", "assets", "fonts");
+    const assets: CertificateAssets = {
+      template,
+      templateType: type,
+      regularFont: fs.readFileSync(path.join(fontDir, "NotoSansKR-Regular.ttf")),
+      boldFont: fs.readFileSync(path.join(fontDir, "NotoSansKR-Bold.ttf")),
+    };
+    certAssetsCache = { assets, version };
+    return assets;
+  }
+  throw new HttpsError("failed-precondition", "이수증 양식이 아직 등록되지 않았습니다. 사업단에 문의해주세요.");
+}
+
+function certificatePrintData(d: FirebaseFirestore.DocumentData): CertificatePrintData {
+  return {
+    serial: d.serial,
+    name: d.name,
+    department: d.department,
+    studentId: d.studentId,
+    course: d.course,
+    completionTerm: d.completionTerm,
+    level: d.level,
+    issueDate: d.issueDate,
+  };
+}
+
+function formatKst(ms: number): string {
+  return new Date(ms).toLocaleString("ko-KR", {
+    timeZone: "Asia/Seoul",
+    month: "long",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+async function studentDownloadTimes(serial: string, tx?: FirebaseFirestore.Transaction): Promise<number[]> {
+  const q = admin.firestore().collection("certificateDownloads").where("serial", "==", serial);
+  const snap = tx ? await tx.get(q) : await q.get();
+  return snap.docs.filter((d) => d.data().actor === "student").map((d) => Number(d.data().at ?? 0));
+}
+
+function quotaExceededError(settings: CertificateSettings, nextAvailableAt: number | null): HttpsError {
+  const limit = `${CERT_PERIOD_LABEL[settings.limit.period] ?? ""} ${settings.limit.count}회`;
+  return new HttpsError(
+    "resource-exhausted",
+    nextAvailableAt
+      ? `내려받기 횟수(${limit})를 모두 사용했습니다. ${formatKst(nextAvailableAt)}부터 다시 받을 수 있습니다.`
+      : `내려받기 횟수(${limit})를 모두 사용했습니다. 더 필요하면 사업단에 문의해주세요.`
+  );
+}
+
+/** 본인확인 실패 횟수를 대조 전에 올린다(동시 요청으로 한도를 넘기지 못하게). 성공하면 clearCertificateGuard로 지운다. */
+async function beginCertificateVerification(ref: FirebaseFirestore.DocumentReference): Promise<void> {
+  await admin.firestore().runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data();
+    const now = Date.now();
+    const windowStart = Number(d?.windowStart ?? 0);
+    const fresh = now - windowStart > CERT_GUARD_WINDOW_MS;
+    const failures = fresh ? 0 : Number(d?.failures ?? 0);
+    // 30분 한도만 있으면 하루 240번까지 대입할 수 있어(생년월일은 경우의 수가 적다) 하루 한도를 따로 둔다.
+    // 하루 실패 수는 성공해도 그동안 쌓인 실패를 지우지 않는다(이번 시도분만 clearCertificateGuard가 되돌린다).
+    const dayStart = Number(d?.dayStart ?? 0);
+    const freshDay = now - dayStart > CERT_GUARD_DAY_MS;
+    const dayFailures = freshDay ? 0 : Number(d?.dayFailures ?? 0);
+    if (dayFailures >= CERT_GUARD_MAX_DAILY_FAILURES) {
+      throw new HttpsError(
+        "resource-exhausted",
+        `본인확인 실패가 너무 많아 ${formatKst(dayStart + CERT_GUARD_DAY_MS)}까지 막혔습니다. 급하면 사업단(061-750-5396)에 문의해주세요.`
+      );
+    }
+    if (failures >= CERT_GUARD_MAX_FAILURES) {
+      const minutes = Math.max(1, Math.ceil((windowStart + CERT_GUARD_WINDOW_MS - now) / 60000));
+      throw new HttpsError("resource-exhausted", `본인확인에 여러 번 실패해 잠시 막혔습니다. ${minutes}분 후에 다시 시도해주세요.`);
+    }
+    tx.set(ref, {
+      failures: failures + 1,
+      windowStart: fresh ? now : windowStart,
+      dayFailures: dayFailures + 1,
+      dayStart: freshDay ? now : dayStart,
+    });
+  });
+}
+
+/** 본인확인 성공 — 이번 시도는 실패가 아니었으므로 30분·하루 실패 수에서 하나씩 되돌린다. */
+async function clearCertificateGuard(ref: FirebaseFirestore.DocumentReference): Promise<void> {
+  await ref.set(
+    { failures: 0, windowStart: 0, dayFailures: admin.firestore.FieldValue.increment(-1) },
+    { merge: true }
+  );
+}
+
+/** 학생 본인의 이수증 목록과 내려받기 조건(본인확인 방법·남은 횟수). */
+export const listMyCertificates = onCall(async (request) => {
+  const studentId = await requireActiveStudent(request.auth);
+  const db = admin.firestore();
+  const [settings, certs, contact, secret] = await Promise.all([
+    loadCertificateSettings(),
+    db.collection("certificates").where("studentId", "==", studentId).get(),
+    db.collection("studentContacts").doc(studentId).get(),
+    db.collection("certificateSecrets").doc(studentId).get(),
+  ]);
+  const now = Date.now();
+  const certificates = await Promise.all(
+    certs.docs
+      .filter((d) => d.data().status === "발급")
+      .map(async (d) => {
+        const c = d.data();
+        const quota = remainingDownloads(settings, await studentDownloadTimes(d.id), Number(c.countResetAt ?? 0), now);
+        return {
+          serial: d.id,
+          course: c.course,
+          completionTerm: c.completionTerm,
+          level: c.level,
+          issueDate: c.issueDate,
+          downloadBlocked: c.downloadBlocked === true,
+          remaining: quota.remaining,
+          nextAvailableAt: quota.nextAvailableAt,
+        };
+      })
+  );
+  certificates.sort((a, b) => a.serial.localeCompare(b.serial));
+  const email = (request.auth!.token.email as string | undefined) ?? "";
+  return {
+    downloadEnabled: settings.downloadEnabled,
+    verification: settings.verification,
+    limit: settings.limit,
+    hasPhone: contact.exists,
+    hasBirthDate: typeof secret.data()?.birthHmac === "string",
+    emailMasked: email ? maskEmail(email) : "",
+    certificates,
+  };
+});
+
+/** 이수증 내려받기용 인증번호를 로그인한 계정의 학교 메일로 보낸다. */
+export const requestCertificateEmailCode = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+  const studentId = await requireActiveStudent(request.auth);
+  const settings = await loadCertificateSettings();
+  if (!settings.downloadEnabled || !settings.verification.emailCode) {
+    throw new HttpsError("failed-precondition", "지금은 메일 인증번호를 쓰지 않습니다.");
+  }
+  const to = request.auth!.token.email as string | undefined;
+  if (!to) throw new HttpsError("failed-precondition", "계정에 메일 주소가 없습니다. 사업단에 문의해주세요.");
+  const code = await issueEmailCode(admin.firestore().collection("certificateEmailCodes").doc(studentId));
+  await sendCodeEmail(to, code, {
+    title: "이수증 내려받기",
+    note: "본인이 요청하지 않았다면 비밀번호를 바꾸고 사업단(061-750-5396)에 알려주세요.",
+  });
+  return { sentTo: maskEmail(to) };
+});
+
+/** 본인확인을 모두 통과하고 횟수가 남아 있으면 이수증 PDF(base64)를 돌려준다. */
+export const downloadCertificate = onCall(
+  { secrets: [PHONE_ENC_KEY, BANK_ACCOUNT_ENC_KEY], memory: "512MiB" },
+  async (request) => {
+    const studentId = await requireActiveStudent(request.auth);
+    const { serial, emailCode, phoneLast4, birthDate } = (request.data ?? {}) as Record<string, unknown>;
+    if (!isDocId(serial)) throw new HttpsError("invalid-argument", "이수증 번호가 올바르지 않습니다.");
+    const db = admin.firestore();
+    const settings = await loadCertificateSettings();
+    if (!settings.downloadEnabled) {
+      throw new HttpsError("failed-precondition", "지금은 이수증 내려받기가 중지되어 있습니다. 사업단에 문의해주세요.");
+    }
+    const certRef = db.collection("certificates").doc(serial);
+    const cert = (await certRef.get()).data();
+    if (!cert || cert.studentId !== studentId) throw new HttpsError("not-found", "이수증을 찾을 수 없습니다.");
+    if (cert.status !== "발급") throw new HttpsError("failed-precondition", "발급이 취소된 이수증입니다.");
+    if (cert.downloadBlocked === true) {
+      throw new HttpsError("permission-denied", "이 이수증은 내려받기가 제한되어 있습니다. 사업단에 문의해주세요.");
+    }
+    const quota = remainingDownloads(settings, await studentDownloadTimes(serial), Number(cert.countResetAt ?? 0), Date.now());
+    if (quota.remaining !== null && quota.remaining <= 0) throw quotaExceededError(settings, quota.nextAvailableAt);
+
+    // 등록이 안 돼 있어 통과할 수 없는 경우는 실패 횟수에 넣지 않고 먼저 안내한다.
+    const v = settings.verification;
+    const contact = v.phoneLast4 ? (await db.collection("studentContacts").doc(studentId).get()).data() : undefined;
+    const secret = v.birthDate ? (await db.collection("certificateSecrets").doc(studentId).get()).data() : undefined;
+    if (v.phoneLast4 && typeof contact?.phoneEnc !== "string") {
+      throw new HttpsError("failed-precondition", "휴대전화번호가 등록되어 있지 않습니다. 마이페이지에서 먼저 등록해주세요.");
+    }
+    if (v.birthDate && typeof secret?.birthHmac !== "string") {
+      throw new HttpsError("failed-precondition", "생년월일이 등록되어 있지 않습니다. 사업단(061-750-5396)에 문의해주세요.");
+    }
+    if (v.emailCode && (typeof emailCode !== "string" || !/^\d{6}$/.test(emailCode.trim()))) {
+      throw new HttpsError("invalid-argument", "메일로 받은 인증번호 6자리를 입력해주세요.");
+    }
+
+    const guardRef = db.collection("certificateVerifyGuards").doc(studentId);
+    await beginCertificateVerification(guardRef);
+    if (v.password && !(Number(request.auth!.token.auth_time) >= nowSeconds() - CERT_REAUTH_SECONDS)) {
+      throw new HttpsError("unauthenticated", "비밀번호를 다시 입력해주세요.");
+    }
+    if (v.phoneLast4) {
+      const input = typeof phoneLast4 === "string" ? phoneLast4.replace(/\D/g, "") : "";
+      const phone = decryptPhone(contact!.phoneEnc as string);
+      if (!/^\d{4}$/.test(input) || !textEqual(phone.slice(-4), input)) {
+        throw new HttpsError("permission-denied", "휴대전화번호 뒤 4자리가 일치하지 않습니다.");
+      }
+    }
+    if (v.birthDate) {
+      const normalized = normalizeBirthDate(birthDate);
+      if (!normalized || !hexEqual(secret!.birthHmac as string, birthDateHmac(PHONE_ENC_KEY.value(), studentId, normalized))) {
+        throw new HttpsError("permission-denied", "생년월일이 일치하지 않습니다.");
+      }
+    }
+    // 메일 인증번호는 한 번 쓰면 지워지므로 다른 확인을 모두 통과한 뒤 마지막에 대조한다.
+    if (v.emailCode) await checkEmailCode(db.collection("certificateEmailCodes").doc(studentId), emailCode as string, true);
+    await clearCertificateGuard(guardRef);
+
+    // 만들다 실패하면 횟수만 줄지 않도록 PDF를 먼저 만들고, 횟수 확인과 기록은 한 트랜잭션에서 한다.
+    const pdf = await renderCertificatesPdf([certificatePrintData(cert)], await loadCertificateAssets());
+    await db.runTransaction(async (tx) => {
+      const fresh = (await tx.get(certRef)).data();
+      const times = await studentDownloadTimes(serial, tx);
+      const now = Date.now();
+      const q = remainingDownloads(settings, times, Number(fresh?.countResetAt ?? 0), now);
+      if (q.remaining !== null && q.remaining <= 0) throw quotaExceededError(settings, q.nextAvailableAt);
+      tx.create(db.collection("certificateDownloads").doc(), {
+        serial,
+        studentId,
+        actor: "student",
+        uid: request.auth!.uid,
+        at: now,
+        ipHash: clientIpHash(request as RawRequestLike),
+        methods: Object.entries(v).filter(([, on]) => on).map(([k]) => k),
+      });
+      tx.update(certRef, { downloadCount: admin.firestore.FieldValue.increment(1), lastDownloadedAt: now });
+    });
+    return { fileName: `이수증_${serial}_${cert.name}.pdf`, pdfBase64: Buffer.from(pdf).toString("base64") };
+  }
+);
+
+const certSourceKeyRef = (key: string) =>
+  admin.firestore().collection("certificateSourceKeys").doc(crypto.createHash("sha256").update(key).digest("hex").slice(0, 40));
+
+/**
+ * 중고급 이수 장학금 지급완료(scholarshipPayments, type advanced) 중 아직 이수증이 없는 건을 발급한다.
+ * 같은 날 발급하는 묶음은 이름 가나다순으로 번호를 매긴다(기존 2026-AIBC-0001~0021과 같은 순서).
+ * auto: 지급 관리에서 지급완료 직후 부르는 자동 발급 — 설정에서 자동 발급을 끄면 아무것도 하지 않는다.
+ */
+export const issueCertificates = onCall(async (request) => {
+  await requireAdminAuth(request.auth);
+  const { keys, issueDate, auto } = (request.data ?? {}) as { keys?: unknown; issueDate?: unknown; auto?: unknown };
+  const settings = await loadCertificateSettings();
+  if (auto === true && !settings.autoIssue) return { issued: [], skipped: [], remaining: 0, autoDisabled: true };
+  if (issueDate !== undefined && !isIsoDate(issueDate)) throw new HttpsError("invalid-argument", "발급일이 올바르지 않습니다.");
+  const date = (issueDate as string | undefined) ?? todayKst();
+  if (keys !== undefined && (!Array.isArray(keys) || keys.length > 1000 || !keys.every((k) => typeof k === "string"))) {
+    throw new HttpsError("invalid-argument", "발급 대상이 올바르지 않습니다.");
+  }
+  const keyFilter = keys ? new Set(keys as string[]) : null;
+
+  const db = admin.firestore();
+  const [pays, apps, trackSnap] = await Promise.all([
+    db.collection("scholarshipPayments").where("type", "==", "advanced").get(),
+    db.collection("advancedApplications").where("status", "==", "승인").get(),
+    db.collection("advancedTracks").get(),
+  ]);
+  const tracks = trackSnap.docs.map((d) => d.data() as TrackLike);
+  const appByKey = new Map(apps.docs.map((d) => [`${d.data().targetSemester}|${d.data().studentId}`, d.data()]));
+  const payments = pays.docs
+    .map((d) => d.data())
+    .filter((p) => !keyFilter || keyFilter.has(`${p.semester}|${p.studentId}`));
+  const already = payments.length
+    ? await db.getAll(...payments.map((p) => certSourceKeyRef(`${p.semester}|${p.studentId}`)))
+    : [];
+
+  const skipped: { key: string; studentId: string; name: string; reason: string }[] = [];
+  const candidates: (CertificatePrintData & { sourceKey: string; sourceSemester: string })[] = [];
+  payments.forEach((p, i) => {
+    if (already[i].exists) return;
+    const key = `${p.semester}|${p.studentId}`;
+    const app = appByKey.get(key);
+    if (!app) {
+      skipped.push({ key, studentId: p.studentId, name: p.studentName, reason: "승인된 중고급 이수 신청서가 없습니다." });
+      return;
+    }
+    const track = inferTrack(app as { level: string; department: string }, tracks);
+    if (!track) {
+      skipped.push({ key, studentId: p.studentId, name: p.studentName, reason: "이수 교과목으로 트랙(과정명)을 알 수 없습니다." });
+      return;
+    }
+    candidates.push({
+      sourceKey: key,
+      sourceSemester: p.semester,
+      serial: "",
+      studentId: p.studentId,
+      name: (app.studentName as string) || p.studentName,
+      department: app.department as string,
+      course: courseOf(track.label),
+      completionTerm: completionTermOf(p.semester),
+      level: app.level as string,
+      issueDate: date,
+    });
+  });
+  candidates.sort(compareKoreanNames);
+  const batch = candidates.slice(0, CERT_ISSUE_BATCH);
+  if (batch.length === 0) return { issued: [], skipped, remaining: 0 };
+
+  const year = Number(date.slice(0, 4));
+  const counterRef = db.collection("certificateCounters").doc(`${year}-${settings.serialPrefix}`);
+  const issued = await db.runTransaction(async (tx) => {
+    const next = Number((await tx.get(counterRef)).data()?.next ?? 1);
+    // 동시에 다른 관리자가 같은 건을 발급했으면 빼고 번호를 매긴다.
+    const locks = await tx.getAll(...batch.map((c) => certSourceKeyRef(c.sourceKey)));
+    const fresh = batch.filter((_, i) => !locks[i].exists);
+    const now = Date.now();
+    const result = fresh.map((c, i) => {
+      const seq = next + i;
+      const serial = formatSerial(year, settings.serialPrefix, seq);
+      tx.create(db.collection("certificates").doc(serial), {
+        ...c,
+        serial,
+        year,
+        prefix: settings.serialPrefix,
+        seq,
+        status: "발급",
+        downloadBlocked: false,
+        downloadCount: 0,
+        countResetAt: 0,
+        lastDownloadedAt: null,
+        createdAt: now,
+        createdBy: request.auth!.uid,
+      });
+      tx.create(certSourceKeyRef(c.sourceKey), { serial, sourceKey: c.sourceKey });
+      return { serial, name: c.name, studentId: c.studentId };
+    });
+    tx.set(counterRef, { next: next + fresh.length, updatedAt: now }, { merge: true });
+    return result;
+  });
+  return { issued, skipped, remaining: candidates.length - batch.length };
+});
+
+/** 관리자가 고른 이수증을 한 PDF로 받는다(원본처럼 "이수증_2026-AIBC-0001~0021_21명.pdf"). 받은 기록이 남는다. */
+export const renderCertificatesAdmin = onCall({ memory: "1GiB", timeoutSeconds: 120 }, async (request) => {
+  await requireAdminAuth(request.auth);
+  const { serials } = (request.data ?? {}) as { serials?: unknown };
+  if (!Array.isArray(serials) || serials.length === 0 || serials.length > CERT_ADMIN_RENDER_MAX || !serials.every(isDocId)) {
+    throw new HttpsError("invalid-argument", `한 번에 1~${CERT_ADMIN_RENDER_MAX}장까지 받을 수 있습니다.`);
+  }
+  const db = admin.firestore();
+  const snaps = await db.getAll(...[...new Set(serials as string[])].map((s) => db.collection("certificates").doc(s)));
+  const certs = snaps.filter((s) => s.exists && s.data()!.status === "발급").map((s) => s.data()!);
+  if (certs.length === 0) throw new HttpsError("failed-precondition", "받을 수 있는 이수증이 없습니다(발급 취소 제외).");
+  certs.sort((a, b) => String(a.serial).localeCompare(String(b.serial)));
+  const pdf = await renderCertificatesPdf(certs.map(certificatePrintData), await loadCertificateAssets());
+  const now = Date.now();
+  const logBatch = db.batch();
+  for (const c of certs) {
+    logBatch.create(db.collection("certificateDownloads").doc(), {
+      serial: c.serial,
+      studentId: c.studentId,
+      actor: "admin",
+      uid: request.auth!.uid,
+      at: now,
+      ipHash: clientIpHash(request as RawRequestLike),
+      methods: [],
+    });
+  }
+  await logBatch.commit();
+  return {
+    fileName: bundleFileName(certs.map((c) => c.serial as string)),
+    pdfBase64: Buffer.from(pdf).toString("base64"),
+    skipped: serials.length - certs.length,
+  };
+});
+
+/** 생년월일 등록·삭제. 원문은 저장하지 않고 서버 키로 만든 HMAC만 certificateSecrets/{학번}에 둔다. */
+export const setCertificateBirthDates = onCall({ secrets: [PHONE_ENC_KEY] }, async (request) => {
+  await requireAdminAuth(request.auth);
+  const { entries, remove } = (request.data ?? {}) as { entries?: unknown; remove?: unknown };
+  const list = Array.isArray(entries) ? entries : [];
+  const removeList = Array.isArray(remove) ? remove : [];
+  if (list.length + removeList.length === 0 || list.length > 1000 || removeList.length > 1000) {
+    throw new HttpsError("invalid-argument", "등록할 생년월일이 없습니다.");
+  }
+  const db = admin.firestore();
+  const invalid: { studentId: string; birthDate: string }[] = [];
+  const valid: { studentId: string; hmac: string }[] = [];
+  for (const e of list as { studentId?: unknown; birthDate?: unknown }[]) {
+    const studentId = typeof e?.studentId === "string" ? e.studentId.trim() : "";
+    const normalized = normalizeBirthDate(e?.birthDate);
+    if (!/^\d{6,12}$/.test(studentId) || !normalized) {
+      invalid.push({ studentId, birthDate: typeof e?.birthDate === "string" ? e.birthDate : "" });
+      continue;
+    }
+    valid.push({ studentId, hmac: birthDateHmac(PHONE_ENC_KEY.value(), studentId, normalized) });
+  }
+  const now = Date.now();
+  for (let i = 0; i < valid.length; i += 400) {
+    const b = db.batch();
+    for (const v of valid.slice(i, i + 400)) {
+      b.set(db.collection("certificateSecrets").doc(v.studentId), { birthHmac: v.hmac, updatedAt: now, updatedBy: request.auth!.uid });
+    }
+    await b.commit();
+  }
+  const removeIds = (removeList as unknown[]).filter(isDocId);
+  for (let i = 0; i < removeIds.length; i += 400) {
+    const b = db.batch();
+    for (const id of removeIds.slice(i, i + 400)) b.delete(db.collection("certificateSecrets").doc(id));
+    await b.commit();
+  }
+  return { saved: valid.length, removed: removeIds.length, invalid };
+});
+
+/** 이수증 관리 화면의 "휴대전화·생년월일 등록 여부" 표시용 — 학번 목록만 내려간다. */
+export const listCertificateIdentityStatus = onCall(async (request) => {
+  await requireAdminAuth(request.auth);
+  const db = admin.firestore();
+  const [phones, births] = await Promise.all([
+    db.collection("studentContacts").select().get(),
+    db.collection("certificateSecrets").select().get(),
+  ]);
+  return { phoneStudentIds: phones.docs.map((d) => d.id), birthStudentIds: births.docs.map((d) => d.id) };
+});
+
+/** 배경 양식(직인 포함 이미지) 교체. 공개 저장소에 두지 않으려고 관리자 화면에서 Storage로 올린다. */
+export const uploadCertificateTemplate = onCall({ memory: "512MiB" }, async (request) => {
+  await requireAdminAuth(request.auth);
+  const { imageBase64 } = (request.data ?? {}) as { imageBase64?: unknown };
+  if (typeof imageBase64 !== "string" || imageBase64.length > 12 * 1024 * 1024) {
+    throw new HttpsError("invalid-argument", "8MB 이하의 JPG 또는 PNG 이미지를 올려주세요.");
+  }
+  const buf = Buffer.from(imageBase64, "base64");
+  const type = buf[0] === 0xff && buf[1] === 0xd8 ? "jpg" : buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? "png" : null;
+  if (!type) throw new HttpsError("invalid-argument", "JPG 또는 PNG 이미지만 올릴 수 있습니다.");
+  const bucket = admin.storage().bucket(STORAGE_BUCKET);
+  await bucket.file(CERT_TEMPLATE_PATHS[type]).save(buf, { contentType: type === "jpg" ? "image/jpeg" : "image/png", resumable: false });
+  const other = type === "jpg" ? "png" : "jpg";
+  await bucket.file(CERT_TEMPLATE_PATHS[other]).delete().catch(() => undefined);
+  const now = Date.now();
+  await certSettingsRef().set({ templateUpdatedAt: now, templateUpdatedBy: request.auth!.uid }, { merge: true });
+  return { templateUpdatedAt: now };
 });

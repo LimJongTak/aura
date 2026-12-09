@@ -22,6 +22,7 @@ import {
 } from "@/lib/firestore/scholarshipPayments";
 import { exportAdvancedPaymentExcel, exportMileagePaymentExcel } from "@/lib/excel/scholarshipPaymentsExport";
 import { exportBankAccountsForPayment } from "@/lib/firestore/bankAccounts";
+import { issueCertificates } from "@/lib/firestore/certificates";
 import {
   ADVANCED_SCHOLARSHIP_AMOUNT,
   type AdvancedApplication,
@@ -582,6 +583,24 @@ function AdvancedTab({
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [certNotice, setCertNotice] = useState<string | null>(null);
+
+  /** 지급완료 직후 이수증 자동 발급 — 이수증 관리의 "자동 발급"이 켜져 있을 때만 서버가 발급한다. */
+  async function autoIssueCertificates() {
+    try {
+      const r = await issueCertificates({ auto: true });
+      if (r.autoDisabled) return;
+      const parts: string[] = [];
+      if (r.issued.length > 0) {
+        const last = r.issued[r.issued.length - 1].serial;
+        parts.push(`이수증 ${r.issued.length}건을 발급했어요 (${r.issued[0].serial}${r.issued.length > 1 ? ` ~ ${last}` : ""}).`);
+      }
+      if (r.skipped.length > 0) parts.push(`${r.skipped.length}명은 이수증을 발급하지 못했어요 — 이수증 관리에서 확인해주세요.`);
+      setCertNotice(parts.length > 0 ? parts.join(" ") : null);
+    } catch {
+      setCertNotice("이수증 자동 발급에 실패했어요. 이수증 관리에서 다시 발급해주세요.");
+    }
+  }
 
   useEffect(() => {
     setLoading(true);
@@ -650,6 +669,7 @@ function AdvancedTab({
         next.delete(row.studentId);
         return next;
       });
+      await autoIssueCertificates();
     } catch {
       setPaymentError(`${row.studentName} 학생 지급 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.`);
     } finally {
@@ -678,6 +698,7 @@ function AdvancedTab({
       }));
       await recordScholarshipPayments(inputs);
       setSelected(new Set());
+      await autoIssueCertificates();
     } catch {
       setPaymentError("일괄 지급 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.");
     } finally {
@@ -760,6 +781,11 @@ function AdvancedTab({
           </div>
         </div>
         {exportError && <p className="border-b border-border px-4 py-2 text-sm font-medium text-danger">{exportError}</p>}
+        {certNotice && (
+          <p className="border-b border-border bg-primary-light/50 px-4 py-2 text-sm font-medium text-primary-dark">
+            {certNotice}
+          </p>
+        )}
         {paymentError && (
           <p className="border-b border-border px-4 py-2 text-sm font-medium text-danger">{paymentError}</p>
         )}

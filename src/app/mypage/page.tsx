@@ -19,6 +19,7 @@ import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { Badge, EligibilityStatusBadge, StatusBadge } from "@/components/ui/Badge";
 import { RequireStudentLogin } from "@/components/auth/RequireStudentLogin";
+import { MyCertificatesSection } from "@/components/mypage/MyCertificatesSection";
 import {
   computeStudentSummary,
   listApplicationsForStudent,
@@ -425,6 +426,7 @@ function MyPageContent({ student, isPreview }: { student: Student; isPreview: bo
 
         {activeTab === "advanced" && (
           <div className="mt-5 flex flex-col gap-6">
+            {hasAdvancedPaid && !isPreview && <MyCertificatesSection />}
             <section>
               <SectionTitle title="이수요건 확인 결과" count={eligibilityChecks.length} />
               {eligibilityChecks.length === 0 ? (

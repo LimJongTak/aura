@@ -340,6 +340,68 @@ export type ScholarshipPaymentType = "mileage" | "advanced";
  * (`{type}_{semester}_{studentId}`)를 사용한다 — 다시 지급 처리하면 새로 만들지
  * 않고 금액만 덮어쓴다. → scholarshipPayments/{id}
  */
+/** 이수증 → certificates/{serial}. 발급(번호 매기기)은 issueCertificates Cloud Function만 한다. */
+export interface Certificate {
+  /** 예: "2026-AIBC-0001" — 문서 ID와 같다. */
+  serial: string;
+  year: number;
+  prefix: string;
+  seq: number;
+  studentId: string;
+  name: string;
+  /** 소속(학과) */
+  department: string;
+  /** 과정명(트랙, 예: "코어AI") */
+  course: string;
+  /** 이수연도(예: "2026년 1학기") */
+  completionTerm: string;
+  level: CompletionLevel;
+  /** 발급일 "YYYY-MM-DD" */
+  issueDate: string;
+  /** 발급 근거가 된 중고급 이수 신청 학기(예: "2026학년도 제1학기") */
+  sourceSemester: string;
+  sourceKey: string;
+  status: "발급" | "취소";
+  revokedReason?: string;
+  /** 관리자가 이 학생의 내려받기를 막았는지 */
+  downloadBlocked: boolean;
+  /** 이 시각(ms) 이후 내려받기만 횟수 제한에 센다 — 관리자의 "횟수 초기화" */
+  countResetAt: number;
+  downloadCount: number;
+  lastDownloadedAt: number | null;
+  createdAt: number;
+}
+
+export type CertificateLimitPeriod = "day" | "week" | "month" | "total" | "none";
+
+export interface CertificateVerification {
+  password: boolean;
+  emailCode: boolean;
+  phoneLast4: boolean;
+  birthDate: boolean;
+}
+
+/** 이수증 설정 → certificateSettings/config */
+export interface CertificateSettings {
+  downloadEnabled: boolean;
+  autoIssue: boolean;
+  serialPrefix: string;
+  verification: CertificateVerification;
+  limit: { count: number; period: CertificateLimitPeriod };
+  templateUpdatedAt?: number;
+}
+
+/** 이수증 내려받기 기록 → certificateDownloads/{id} */
+export interface CertificateDownloadLog {
+  id: string;
+  serial: string;
+  studentId: string;
+  actor: "student" | "admin";
+  uid: string;
+  at: number;
+  methods: (keyof CertificateVerification)[];
+}
+
 export interface ScholarshipPayment {
   id: string;
   studentId: string;

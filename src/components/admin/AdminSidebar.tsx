@@ -12,6 +12,7 @@ import {
   CalendarCheck,
   CalendarDays,
   ClipboardList,
+  FileBadge,
   HelpCircle,
   KeyRound,
   LayoutDashboard,
@@ -77,6 +78,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/advanced-tracks", label: "트랙 · 신청 관리", icon: BookOpen },
       { href: "/admin/advanced-completers", label: "이수자 명단", icon: Award },
+      { href: "/admin/certificates", label: "이수증 관리", icon: FileBadge },
     ],
   },
   {
