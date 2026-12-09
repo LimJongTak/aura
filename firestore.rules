@@ -279,6 +279,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 학생 로그인 비밀번호 연속 실패 횟수·잠금 — studentSignIn·beforeAdminSignIn Cloud Functions만 접근한다.
+    match /loginGuards/{uid} {
+      allow read, write: if false;
+    }
+
     // 보안 감지 기록(호출 한도 초과·봇 의심·인증 잠금 등) — Cloud Functions만 쓰고, 최고 관리자 화면은
     // getSecurityOverview 함수로만 본다.
     match /securityEvents/{id} {

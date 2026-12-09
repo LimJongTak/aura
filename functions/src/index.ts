@@ -161,6 +161,8 @@ async function setStudentPassword(uid: string, studentId: string, newPassword: s
     .collection("students")
     .doc(studentId)
     .set({ mustChangePassword: false, authUid: uid, passwordChangedAt: nowSeconds() }, { merge: true });
+  // 비밀번호를 새로 정했으면 로그인 실패 잠금을 푼다 — 잠긴 학생은 "비밀번호 찾기"(학교 메일 인증) 후 다시 쓸 수 있다.
+  await loginGuardRef(uid).delete();
 }
 
 function clientIpHash(request: RawRequestLike): string {
@@ -200,6 +202,9 @@ async function enforceRateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<void> {
+  if (await isBlockedIp(request, name)) {
+    throw new HttpsError("permission-denied", "보안상의 이유로 지금 접속한 네트워크에서는 이용할 수 없습니다. 사업단에 문의해주세요.");
+  }
   if (!(await appCheckPassed(request, name))) {
     throw new HttpsError("failed-precondition", "브라우저 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해주세요.");
   }
@@ -215,6 +220,13 @@ async function consumeRateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<boolean> {
+  // 최고 관리자가 보안 로그 화면에서 정한 값이 있으면 그 값을 쓴다(없으면 호출한 곳의 기본값).
+  const override = await rateLimitOverride(name);
+  if (override) {
+    limit = override.limit;
+    windowSeconds = override.windowMinutes * 60;
+  }
+  if (await isBlockedIp(request, name)) return false;
   const ref = admin.firestore().collection("rateLimits").doc(`${name}_${clientIpHash(request)}`);
   const now = Date.now();
   return admin.firestore().runTransaction(async (tx) => {
@@ -243,7 +255,9 @@ type SecurityEventType =
   | "lookup_locked" // 외부인 조회 비밀번호 연속 실패로 잠금
   | "cert_verify_locked" // 이수증 본인확인 연속 실패로 잠금
   | "code_exhausted" // 메일 인증번호 시도 횟수 초과
-  | "admin_denied"; // 관리자가 아닌 계정이 관리자 기능을 호출
+  | "admin_denied" // 관리자가 아닌 계정이 관리자 기능을 호출
+  | "login_locked" // 학생 로그인 비밀번호 5회 실패로 계정 잠금
+  | "ip_blocked"; // 최고 관리자가 차단한 IP에서의 호출
 
 const SECURITY_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
 
@@ -2179,7 +2193,18 @@ export const beforeAdminSignIn = beforeUserSignedIn({ region: "asia-northeast3",
   const db = admin.firestore();
   const isAdminAccount =
     looksLikeAdminAccount(user.email, user.customClaims) || (await db.collection("admins").doc(user.uid).get()).exists;
-  if (!isAdminAccount) return;
+  if (!isAdminAccount) {
+    // 비밀번호를 연속으로 틀려 잠긴 학생은 어떤 경로(로그인 화면·직접 API 호출)로도 로그인할 수 없다.
+    // 읽기 오류로 모든 학생 로그인이 막히면 안 되므로 확인 실패는 통과시킨다.
+    const locked = await loginGuardRef(user.uid)
+      .get()
+      .then((g) => !!g.data()?.lockedAt)
+      .catch(() => false);
+    if (locked) {
+      throw new HttpsError("permission-denied", LOGIN_LOCKED_MESSAGE);
+    }
+    return;
+  }
 
   const config = await db.collection("securityConfig").doc("adminAccess").get();
   const allowed = isIpAllowed(event.ipAddress, config.data()?.allowedIps);
@@ -3057,4 +3082,242 @@ export const getSecurityOverview = onCall(async (request) => {
     }),
     dataAccess,
   };
+});
+
+// ─── 학생 로그인 (비밀번호 5회 실패 시 잠금) ───────────────────────────────────
+
+/** Firebase 웹 API 키 — 브라우저에 공개되는 값(apphosting.yaml)이라 비밀이 아니다. 서버에서 비밀번호를 확인할 때 쓴다. */
+const FIREBASE_WEB_API_KEY = "AIzaSyDWIG2YnwZIOkLe15gFQt-L7KhHJTBxGRg";
+const LOGIN_MAX_FAILURES = 5;
+const LOGIN_LOCKED_MESSAGE =
+  "비밀번호를 5회 틀려 계정이 잠겼습니다. 비밀번호 찾기에서 학교 메일 인증 후 새 비밀번호로 바꾸면 다시 이용할 수 있습니다.";
+
+function loginGuardRef(uid: string) {
+  return admin.firestore().collection("loginGuards").doc(uid);
+}
+
+/**
+ * 학생 로그인. 브라우저가 Firebase에 비밀번호를 직접 보내면 서버가 실패를 셀 수 없어서, 이 함수가 대신 비밀번호를 확인하고
+ * 연속 실패를 센다. 5회 틀리면 잠그고(loginGuards/{uid}.lockedAt), 잠금은 비밀번호를 새로 정할 때(setStudentPassword) 풀린다.
+ * 잠긴 계정은 beforeAdminSignIn이 모든 로그인 경로에서 막는다. 맞으면 커스텀 토큰을 돌려주고 화면이 그 토큰으로 로그인한다.
+ * 관리자 계정은 TOTP 2단계 인증이 있는 관리자 로그인 화면만 쓴다.
+ */
+export const studentSignIn = onCall(
+  // 커스텀 토큰 서명(signBlob) 권한이 있는 Admin SDK 서비스 계정으로 실행한다.
+  { serviceAccount: "firebase-adminsdk-fbsvc@aura-d2e32.iam.gserviceaccount.com" },
+  async (request) => {
+    const { password } = (request.data ?? {}) as { password?: unknown };
+    const email = parseLoginEmail((request.data ?? {}).loginId);
+    if (typeof password !== "string" || password.length === 0 || password.length > 128) {
+      throw new HttpsError("invalid-argument", "학번(아이디)과 비밀번호를 모두 입력해주세요.");
+    }
+    await enforceRateLimit(request, "studentSignIn", 60, 10 * 60);
+
+    const user = await admin
+      .auth()
+      .getUserByEmail(email)
+      .catch((e) => {
+        if ((e as { code?: string }).code === "auth/user-not-found") return null;
+        throw e;
+      });
+    if (user && looksLikeAdminAccount(user.email, user.customClaims)) {
+      throw new HttpsError("failed-precondition", "관리자 계정은 관리자 로그인 화면에서 로그인해주세요.", { reason: "admin" });
+    }
+    if (user && (await loginGuardRef(user.uid).get()).data()?.lockedAt) {
+      throw new HttpsError("permission-denied", LOGIN_LOCKED_MESSAGE, { reason: "locked" });
+    }
+
+    // 브라우저의 App Check 토큰을 그대로 넘긴다(나중에 Firebase 인증에 App Check를 강제해도 동작하도록).
+    const appCheckToken = (request as RawRequestLike).rawRequest?.headers?.["x-firebase-appcheck"];
+    const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_WEB_API_KEY}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(typeof appCheckToken === "string" ? { "X-Firebase-AppCheck": appCheckToken } : {}),
+      },
+      body: JSON.stringify({ email, password, returnSecureToken: false }),
+    });
+    if (!res.ok) {
+      const code = String(((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? "");
+      if (code.startsWith("USER_DISABLED")) {
+        throw new HttpsError("failed-precondition", "관리자 승인 대기 중이거나 사용이 중지된 계정입니다. 승인 후 다시 로그인해주세요.", {
+          reason: "disabled",
+        });
+      }
+      if (code.startsWith("TOO_MANY_ATTEMPTS_TRY_LATER")) {
+        throw new HttpsError("resource-exhausted", "로그인 시도가 너무 많습니다. 잠시 후 다시 시도해주세요.");
+      }
+      const wrong = /INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(code);
+      if (!wrong) {
+        logger.error("studentSignIn: 예상하지 못한 응답", { status: res.status, code });
+        throw new HttpsError("unavailable", "로그인을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.");
+      }
+      if (!user) {
+        throw new HttpsError("unauthenticated", "학번(아이디) 또는 비밀번호가 올바르지 않습니다.", { reason: "wrong" });
+      }
+      const failures = await admin.firestore().runTransaction(async (tx) => {
+        const ref = loginGuardRef(user.uid);
+        const n = Number((await tx.get(ref)).data()?.failures ?? 0) + 1;
+        tx.set(ref, { failures: n, lastFailedAt: Date.now(), ...(n >= LOGIN_MAX_FAILURES ? { lockedAt: Date.now() } : {}) }, { merge: true });
+        return n;
+      });
+      if (failures >= LOGIN_MAX_FAILURES) {
+        await recordSecurityEvent("login_locked", "studentSignIn", { request, subject: email });
+        throw new HttpsError("permission-denied", LOGIN_LOCKED_MESSAGE, { reason: "locked" });
+      }
+      const remaining = LOGIN_MAX_FAILURES - failures;
+      throw new HttpsError(
+        "unauthenticated",
+        `학번(아이디) 또는 비밀번호가 올바르지 않습니다. ${remaining}번 더 틀리면 계정이 잠깁니다.`,
+        { reason: "wrong", remaining }
+      );
+    }
+
+    if (!user) throw new HttpsError("unavailable", "로그인을 처리하지 못했습니다. 잠시 후 다시 시도해주세요.");
+    await loginGuardRef(user.uid).delete();
+    return { token: await admin.auth().createCustomToken(user.uid) };
+  }
+);
+
+// ─── IP별 호출 횟수 제한 설정 (최고 관리자 "보안 로그" 화면) ─────────────────────
+
+/**
+ * 로그인 없이 부르는 기능을 묶음별로 나눈 IP별 호출 한도. 학교 와이파이·기숙사처럼 수백 명이 공인 IP 하나를 함께 쓰므로
+ * 기본값은 넉넉하게 잡는다. min은 실수로 너무 낮춰 정상 학생이 막히지 않게 하는 하한이다.
+ */
+const RATE_LIMIT_CATEGORIES = {
+  login: { label: "학생 로그인", fns: ["studentSignIn"], limit: 60, windowMinutes: 10, recommended: "10분 30~60회", min: 10 },
+  email: {
+    label: "인증메일 발송",
+    fns: ["requestRegistrationCode", "requestEmailAccountCode", "requestPasswordResetCode"],
+    limit: 30,
+    windowMinutes: 10,
+    recommended: "10분 10~30회",
+    min: 3,
+  },
+  signup: {
+    label: "가입·신청 제출",
+    fns: ["registerStudent", "submitEmailAccountRequest", "submitExternalApplication"],
+    limit: 30,
+    windowMinutes: 10,
+    recommended: "10분 20~30회",
+    min: 5,
+  },
+  lookup: {
+    label: "조회·확인(외부인 조회 등)",
+    fns: ["checkPrivacyConsent", "hasPendingStudentRegistration", "lookupExternalApplications", "cancelExternalApplication"],
+    limit: 30,
+    windowMinutes: 10,
+    recommended: "10분 20~30회",
+    min: 5,
+  },
+  visit: { label: "방문·조회수 집계", fns: ["recordVisit", "recordProgramView"], limit: 200, windowMinutes: 10, recommended: "10분 200~300회", min: 50 },
+} as const;
+type RateLimitCategory = keyof typeof RATE_LIMIT_CATEGORIES;
+
+interface RateLimitConfig {
+  limits: Partial<Record<RateLimitCategory, { limit: number; windowMinutes: number }>>;
+  blockedIps: string[];
+}
+
+const rateLimitConfigRef = () => admin.firestore().collection("securityConfig").doc("rateLimits");
+let rateLimitConfigCache: { config: RateLimitConfig; at: number } | null = null;
+
+/** 설정은 1분 동안 함수 인스턴스에 캐시한다(호출마다 문서를 읽지 않게). 읽기 실패 시 기본값으로 동작한다. */
+async function loadRateLimitConfig(): Promise<RateLimitConfig> {
+  if (rateLimitConfigCache && Date.now() - rateLimitConfigCache.at < 60_000) return rateLimitConfigCache.config;
+  const d = await rateLimitConfigRef()
+    .get()
+    .then((s) => s.data())
+    .catch(() => undefined);
+  const config: RateLimitConfig = {
+    limits: (d?.limits as RateLimitConfig["limits"] | undefined) ?? {},
+    blockedIps: Array.isArray(d?.blockedIps) ? (d!.blockedIps as string[]) : [],
+  };
+  rateLimitConfigCache = { config, at: Date.now() };
+  return config;
+}
+
+function rateLimitCategoryOf(fn: string): RateLimitCategory | null {
+  for (const [key, c] of Object.entries(RATE_LIMIT_CATEGORIES)) {
+    if ((c.fns as readonly string[]).includes(fn)) return key as RateLimitCategory;
+  }
+  return null;
+}
+
+async function rateLimitOverride(fn: string): Promise<{ limit: number; windowMinutes: number } | null> {
+  const cat = rateLimitCategoryOf(fn);
+  if (!cat) return null;
+  return (await loadRateLimitConfig()).limits[cat] ?? null;
+}
+
+async function isBlockedIp(request: RawRequestLike, fn: string): Promise<boolean> {
+  const { blockedIps } = await loadRateLimitConfig();
+  if (blockedIps.length === 0 || !isIpAllowed(clientIp(request), blockedIps)) return false;
+  await recordSecurityEvent("ip_blocked", fn, { request });
+  return true;
+}
+
+/** 현재 설정·기본값·권장값과 내 IP. */
+export const getRateLimitConfig = onCall(async (request) => {
+  await requireSuperAdmin(request.auth);
+  const config = await rateLimitConfigRef()
+    .get()
+    .then((s) => s.data());
+  const limits = (config?.limits ?? {}) as RateLimitConfig["limits"];
+  return {
+    categories: (Object.keys(RATE_LIMIT_CATEGORIES) as RateLimitCategory[]).map((key) => {
+      const c = RATE_LIMIT_CATEGORIES[key];
+      return {
+        key,
+        label: c.label,
+        fns: [...c.fns],
+        defaultLimit: c.limit,
+        defaultWindowMinutes: c.windowMinutes,
+        recommended: c.recommended,
+        min: c.min,
+        limit: limits[key]?.limit ?? c.limit,
+        windowMinutes: limits[key]?.windowMinutes ?? c.windowMinutes,
+        custom: !!limits[key],
+      };
+    }),
+    blockedIps: Array.isArray(config?.blockedIps) ? (config!.blockedIps as string[]) : [],
+    myIp: clientIp(request as RawRequestLike),
+  };
+});
+
+/** 묶음별 한도와 차단 IP 목록을 저장한다. 값은 하한·상한 안에서만 받는다. 1분 안에 모든 함수에 반영된다. */
+export const setRateLimitConfig = onCall(async (request) => {
+  const by = await requireSuperAdmin(request.auth);
+  const { limits, blockedIps } = (request.data ?? {}) as { limits?: unknown; blockedIps?: unknown };
+  const clean: RateLimitConfig["limits"] = {};
+  if (limits && typeof limits === "object") {
+    for (const [key, v] of Object.entries(limits as Record<string, unknown>)) {
+      if (!(key in RATE_LIMIT_CATEGORIES)) throw new HttpsError("invalid-argument", `알 수 없는 항목입니다: ${key}`);
+      const c = RATE_LIMIT_CATEGORIES[key as RateLimitCategory];
+      const { limit, windowMinutes } = (v ?? {}) as { limit?: unknown; windowMinutes?: unknown };
+      if (!Number.isInteger(limit) || (limit as number) < c.min || (limit as number) > 1000) {
+        throw new HttpsError("invalid-argument", `${c.label}: 횟수는 ${c.min}~1000 사이로 정해주세요.`);
+      }
+      if (!Number.isInteger(windowMinutes) || (windowMinutes as number) < 1 || (windowMinutes as number) > 1440) {
+        throw new HttpsError("invalid-argument", `${c.label}: 시간은 1~1440분 사이로 정해주세요.`);
+      }
+      // 기본값과 같으면 저장하지 않는다(기본값이 바뀌면 따라가도록).
+      if (limit === c.limit && windowMinutes === c.windowMinutes) continue;
+      clean[key as RateLimitCategory] = { limit: limit as number, windowMinutes: windowMinutes as number };
+    }
+  }
+  const ips = blockedIps === undefined ? [] : blockedIps;
+  if (!Array.isArray(ips) || ips.length > 200 || !ips.every(isValidIpEntry)) {
+    throw new HttpsError("invalid-argument", "차단 IP 형식이 올바르지 않습니다. (예: 203.0.113.7, 203.0.113.0/24) 최대 200개");
+  }
+  const list = [...new Set(ips.map((ip) => ip.trim()))];
+  const myIp = clientIp(request as RawRequestLike);
+  if (list.length > 0 && isIpAllowed(myIp, list)) {
+    throw new HttpsError("failed-precondition", `지금 접속한 IP(${myIp})가 차단 목록에 들어 있습니다. 사무실이 막히지 않게 빼고 저장해주세요.`);
+  }
+  await rateLimitConfigRef().set({ limits: clean, blockedIps: list, updatedAt: admin.firestore.FieldValue.serverTimestamp(), updatedBy: by });
+  rateLimitConfigCache = null;
+  await logAdminAccountAction(by, "set-rate-limits", "securityConfig/rateLimits", { limits: clean, blockedIps: list });
+  return { ok: true };
 });

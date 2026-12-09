@@ -16,6 +16,7 @@ import {
   type SecurityOverview,
 } from "@/lib/firestore/securityLogs";
 import { cn } from "@/lib/utils/cn";
+import { RateLimitPanel, SecurityManualPanel } from "@/components/admin/SecurityPanels";
 
 const PERIODS = [
   { days: 1, label: "24시간" },
@@ -24,7 +25,7 @@ const PERIODS = [
   { days: 90, label: "90일" },
 ] as const;
 
-type Tab = "events" | "signIns" | "dataAccess";
+type Tab = "events" | "signIns" | "dataAccess" | "limits" | "manual";
 
 function formatDate(iso: string | null): string {
   if (!iso) return "-";
@@ -165,6 +166,8 @@ export default function AdminSecurityPage() {
                   ["events", `보안 감지 (${data.events.length})`],
                   ["signIns", `관리자 로그인 IP (${data.signIns.length})`],
                   ["dataAccess", `개인정보 열람·관리 기록 (${data.dataAccess.length})`],
+                  ["limits", "IP 횟수 제한 · 차단"],
+                  ["manual", "보안 매뉴얼"],
                 ] as [Tab, string][]
               ).map(([key, label]) => (
                 <button
@@ -264,6 +267,9 @@ export default function AdminSecurityPage() {
                   </table>
                 </>
               )}
+
+              {tab === "limits" && <RateLimitPanel />}
+              {tab === "manual" && <SecurityManualPanel />}
 
               {tab === "dataAccess" && (
                 <>

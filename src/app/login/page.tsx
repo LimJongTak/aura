@@ -2,13 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signInWithEmailAndPassword, signOut } from "firebase/auth";
-import { auth } from "@/lib/firebase/client";
-import { studentIdOf, toLoginEmail } from "@/lib/auth/studentAuth";
+import { signInWithCustomToken, signOut } from "firebase/auth";
+import { FirebaseError } from "firebase/app";
+import { httpsCallable } from "firebase/functions";
+import { auth, functions } from "@/lib/firebase/client";
+import { studentIdOf } from "@/lib/auth/studentAuth";
 import { loadStudent } from "@/lib/auth/useStudentSession";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+
+// 비밀번호는 서버(studentSignIn)가 대신 확인하고 연속 실패를 센다 — 5회 틀리면 계정이 잠기고, 비밀번호 찾기(학교 메일
+// 인증)로 새 비밀번호를 정해야 풀린다. 맞으면 서버가 준 1회용 토큰으로 로그인한다.
+const studentSignInFn = httpsCallable<{ loginId: string; password: string }, { token: string }>(functions, "studentSignIn");
 
 export default function LoginPage() {
   const router = useRouter();
@@ -16,17 +22,20 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const [locked, setLocked] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setLocked(false);
     if (!loginId.trim() || !password) {
       setError("학번(아이디)과 비밀번호를 모두 입력해주세요.");
       return;
     }
     setLoading(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, toLoginEmail(loginId), password);
+      const { data } = await studentSignInFn({ loginId: loginId.trim(), password });
+      const cred = await signInWithCustomToken(auth, data.token);
       // 초기 비밀번호 상태에서는 students 문서를 읽을 수 없어 loadStudent가 Cloud Function으로 상태만 받아온다.
       const student = await loadStudent(await studentIdOf(cred.user));
       if (student === "stale") {
@@ -42,10 +51,12 @@ export default function LoginPage() {
         router.push(next && /^\/(?![/\\])/.test(next) ? next : "/mypage");
       }
     } catch (err) {
-      // 학번 메일을 쓰지 않는 학생의 가입 신청 계정은 관리자 승인 전까지 사용 중지 상태다.
+      // 서버가 보낸 안내(남은 횟수·잠금·승인 대기 등)를 그대로 보여준다.
+      const reason = (err as { details?: { reason?: string } }).details?.reason;
+      setLocked(reason === "locked");
       setError(
-        (err as { code?: string }).code === "auth/user-disabled"
-          ? "관리자 승인 대기 중이거나 사용이 중지된 계정입니다. 승인 후 다시 로그인해주세요."
+        err instanceof FirebaseError && err.code.startsWith("functions/") && err.message
+          ? err.message
           : "로그인에 실패했습니다. 학번(아이디)과 비밀번호를 확인해주세요."
       );
     } finally {
@@ -84,6 +95,14 @@ export default function LoginPage() {
             <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {error && <p className="text-sm font-medium text-danger">{error}</p>}
+          {locked && (
+            <a
+              href="/forgot-password"
+              className="rounded-xl bg-primary-light px-4 py-3 text-center text-sm font-bold text-primary-dark hover:underline"
+            >
+              비밀번호 찾기에서 메일 인증하고 새 비밀번호 정하기 →
+            </a>
+          )}
           <Button type="submit" loading={loading}>
             로그인
           </Button>

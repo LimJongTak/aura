@@ -7,7 +7,9 @@ export type SecurityEventType =
   | "lookup_locked"
   | "cert_verify_locked"
   | "code_exhausted"
-  | "admin_denied";
+  | "admin_denied"
+  | "login_locked"
+  | "ip_blocked";
 
 export interface AdminSignInLog {
   email: string | null;
@@ -50,6 +52,8 @@ export const SECURITY_EVENT_LABELS: Record<SecurityEventType, { label: string; h
   lookup_locked: { label: "외부인 조회 잠금", hint: "외부인 신청 조회 비밀번호를 연속으로 틀려 1시간 잠겼어요(대입 시도 가능성).", tone: "danger" },
   cert_verify_locked: { label: "이수증 본인확인 잠금", hint: "이수증 내려받기 본인확인(생년월일·인증번호)을 연속으로 틀려 잠겼어요.", tone: "danger" },
   code_exhausted: { label: "인증번호 시도 초과", hint: "메일 인증번호를 5번 넘게 틀렸어요(대입 시도 가능성).", tone: "danger" },
+  login_locked: { label: "로그인 잠금", hint: "학생 계정 비밀번호를 5번 연속 틀려 잠겼어요. 학생이 비밀번호 찾기(학교 메일 인증)로 새 비밀번호를 정하면 풀려요.", tone: "danger" },
+  ip_blocked: { label: "차단 IP 접속", hint: "최고 관리자가 차단 목록에 넣은 IP·대역에서 들어온 호출을 막았어요.", tone: "warn" },
   admin_denied: { label: "관리자 기능 무단 호출", hint: "관리자가 아닌 계정이 관리자 전용 서버 기능을 직접 불렀어요. 정상 화면에서는 생기지 않아요.", tone: "danger" },
 };
 
@@ -75,10 +79,44 @@ export const SECURITY_FN_LABELS: Record<string, string> = {
   downloadCertificate: "이수증 내려받기",
   certificateEmailCodes: "이수증 메일 인증번호",
   requireAdminAuth: "관리자 기능",
+  studentSignIn: "학생 로그인",
 };
 
 const overviewFn = httpsCallable<{ days: number }, SecurityOverview>(functions, "getSecurityOverview");
 
 export async function getSecurityOverview(days: number): Promise<SecurityOverview> {
   return (await overviewFn({ days })).data;
+}
+
+export interface RateLimitCategory {
+  key: string;
+  label: string;
+  fns: string[];
+  defaultLimit: number;
+  defaultWindowMinutes: number;
+  recommended: string;
+  min: number;
+  limit: number;
+  windowMinutes: number;
+  custom: boolean;
+}
+
+export interface RateLimitConfig {
+  categories: RateLimitCategory[];
+  blockedIps: string[];
+  myIp: string;
+}
+
+const getRateLimitFn = httpsCallable<void, RateLimitConfig>(functions, "getRateLimitConfig");
+const setRateLimitFn = httpsCallable<
+  { limits: Record<string, { limit: number; windowMinutes: number }>; blockedIps: string[] },
+  { ok: true }
+>(functions, "setRateLimitConfig");
+
+export async function getRateLimitConfig(): Promise<RateLimitConfig> {
+  return (await getRateLimitFn()).data;
+}
+
+export async function setRateLimitConfig(limits: Record<string, { limit: number; windowMinutes: number }>, blockedIps: string[]) {
+  await setRateLimitFn({ limits, blockedIps });
 }

@@ -14,6 +14,7 @@ import {
   ListTree,
   Megaphone,
   Send,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   UserPlus,
@@ -323,6 +324,22 @@ export const HELP_TOPICS: HelpTopic[] = [
     ],
     downloads: DEVICE_GUIDE_PDFS,
   },
+  {
+    id: "security-logs",
+    title: "보안 로그 · IP 횟수 제한 · 보안 매뉴얼 (최고 관리자)",
+    icon: ShieldAlert,
+    group: "보안 · 관리자 접속",
+    summary: "보안 감지·관리자 로그인 IP·개인정보 열람 기록을 보고, IP별 호출 한도와 차단 IP를 정합니다. 의심 기준과 대응 절차는 \"보안 매뉴얼\" 탭에 있습니다.",
+    steps: [
+      "사이드바 설정 → \"보안 로그\"로 들어갑니다 (최고 관리자에게만 보이는 메뉴입니다). 위쪽 버튼으로 기간(24시간·7일·30일·90일)을 고릅니다.",
+      "\"보안 감지\" 탭: 호출 한도 초과, 봇 의심(브라우저 확인 없음), 로그인 잠금(학생 비밀번호 5회 실패), 인증번호 시도 초과, 차단 IP 접속, 관리자 기능 무단 호출이 한 시간 단위로 묶여 보입니다. IP는 끝자리를 가려 저장합니다.",
+      "\"관리자 로그인 IP\" 탭: 관리자가 언제 어느 IP·기기에서 로그인했는지, 허용 IP 안이었는지 보여줍니다.",
+      "\"개인정보 열람·관리 기록\" 탭: 학생정보·계좌 내보내기, 신청자 연락처 열람, 관리자 계정 변경 기록입니다.",
+      "\"IP 횟수 제한 · 차단\" 탭: 로그인 없이 쓰는 기능(학생 로그인·인증메일·가입·조회·방문 집계)을 한 IP가 몇 분에 몇 번까지 부를 수 있는지 묶음별로 정하고, 공격으로 보이는 IP·대역을 차단합니다. 저장하면 1분 안에 반영됩니다. 학교 와이파이는 수백 명이 IP 하나를 함께 쓰므로 권장 범위 아래로 낮추지 마세요.",
+      "\"보안 매뉴얼\" 탭: 항목별로 어느 정도면 정상이고, 어느 정도부터 의심·즉시 조치해야 하는지와 사고 대응 절차, 월 1회 정기 점검 목록이 있습니다.",
+      "학생이 비밀번호를 5번 연속 틀리면 계정이 잠깁니다. 학생은 로그인 화면의 안내에 따라 \"비밀번호 찾기\"에서 학교 메일 인증 후 새 비밀번호를 정하면 바로 다시 쓸 수 있습니다(관리자 조치 불필요).",
+    ],
+  },
 ];
 
 /** 관리자 화면 경로 → 그 화면의 사용법 항목. PageHeader의 "사용법" 버튼이 현재 화면에
@@ -343,6 +360,7 @@ const TOPIC_PATHS: [path: string, topicId: string][] = [
   ["/admin/quicklinks", "quicklinks"],
   ["/admin/analytics", "analytics"],
   ["/admin/accounts", "admin-accounts"],
+  ["/admin/security", "security-logs"],
 ];
 
 export function findHelpTopic(pathname: string): HelpTopic | null {
