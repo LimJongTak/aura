@@ -1,27 +1,20 @@
 import Link from "next/link";
 import {
   ArrowRight,
-  Award,
   BrainCircuit,
-  Briefcase,
   CheckCircle2,
   ClipboardList,
   GraduationCap,
-  HandHeart,
   LayoutDashboard,
   Plus,
   Rocket,
   ShieldCheck,
-  Sparkles,
   Target,
   TrendingUp,
-  Trophy,
 } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
-import type { ActivityGroup } from "@/types/models";
 
 const AURA_LETTERS = [
   { word: "AI", title: "AI 기반 학습", desc: "AI 교육에 참여하며 디지털 역량의 기초를 다집니다.", Icon: BrainCircuit },
@@ -50,26 +43,6 @@ const USAGE_STEPS = [
     Icon: GraduationCap,
   },
 ];
-
-/** 점수표 구분별 아이콘·한 줄 설명 — A.U.R.A 네 단계와 맞춰 읽히도록. */
-const SCORE_GROUP_META: Record<ActivityGroup, { Icon: LucideIcon; desc: string }> = {
-  AI기반참여: { Icon: BrainCircuit, desc: "교육·프로그램 참여" },
-  역량향상: { Icon: Award, desc: "자격증 취득" },
-  실전경험: { Icon: Briefcase, desc: "현장실습·산학협력" },
-  성과창출: { Icon: Trophy, desc: "경진대회·논문" },
-  봉사: { Icon: HandHeart, desc: "사업단 행사 지원" },
-  기타: { Icon: Sparkles, desc: "사업단장 인정" },
-};
-
-const SCORE_GROUPS = MILEAGE_SCORE_TABLE.reduce<{ group: ActivityGroup; rows: typeof MILEAGE_SCORE_TABLE }[]>(
-  (acc, row) => {
-    const last = acc[acc.length - 1];
-    if (last && last.group === row.group) last.rows.push(row);
-    else acc.push({ group: row.group, rows: [row] });
-    return acc;
-  },
-  []
-);
 
 const NOTICES: { title: string; body: React.ReactNode }[] = [
   {
@@ -328,37 +301,26 @@ export default function HomePage() {
             title="마일리지 점수표"
             desc="활동별 마일리지입니다. 신청할 때 세부 활동을 고르면 점수가 자동으로 표시됩니다."
           />
-          <div className="mt-8 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {SCORE_GROUPS.map(({ group, rows }) => {
-              const { Icon, desc } = SCORE_GROUP_META[group];
-              return (
-                <Card key={group} className="flex flex-col p-0">
-                  <div className="flex items-center gap-3 border-b border-border/70 px-5 py-4">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-light text-primary">
-                      <Icon size={18} />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="font-bold text-foreground">{group}</p>
-                      <p className="text-xs text-muted">{desc}</p>
-                    </div>
-                  </div>
-                  <ul className="flex flex-col px-5 py-2">
-                    {rows.map((row) => (
-                      <li
-                        key={row.label}
-                        className="flex items-center justify-between gap-3 border-b border-dashed border-border/70 py-2.5 text-sm last:border-0"
-                      >
-                        <span className="text-foreground/90">{row.label}</span>
-                        <span className="shrink-0 rounded-full bg-surface px-2.5 py-0.5 text-xs font-bold text-primary">
-                          {row.score}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              );
-            })}
-          </div>
+          <Card className="mt-8 overflow-x-auto p-0">
+            <table className="w-full text-left text-xs sm:text-sm">
+              <thead>
+                <tr className="border-b border-border bg-surface text-muted">
+                  <th className="px-5 py-3.5 font-semibold">구분</th>
+                  <th className="px-5 py-3.5 font-semibold">세부 활동</th>
+                  <th className="px-5 py-3.5 text-right font-semibold">마일리지</th>
+                </tr>
+              </thead>
+              <tbody>
+                {MILEAGE_SCORE_TABLE.map((row, i) => (
+                  <tr key={i} className="border-b border-border/70 last:border-0">
+                    <td className="px-5 py-2.5 font-semibold text-muted">{row.group}</td>
+                    <td className="px-5 py-2.5">{row.label}</td>
+                    <td className="px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
         </section>
       </div>
     </div>
