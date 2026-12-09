@@ -8,12 +8,12 @@
 // 사용법: node scripts/import-issued-certificates.mjs          (미리보기)
 //         node scripts/import-issued-certificates.mjs --apply  (실제 반영)
 
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import crypto from "node:crypto";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
@@ -50,9 +50,7 @@ const ISSUED = [
   [21, "20234334", "한영서", "코어AI", "고급"],
 ];
 
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"))) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 // functions/src/index.ts의 certSourceKeyRef와 같은 규칙

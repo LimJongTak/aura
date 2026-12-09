@@ -5,11 +5,9 @@
 // 사용법: node scripts/upload-certificate-template.mjs "<이미지 경로(.jpg/.png)>"
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const file = process.argv[2];
 if (!file) {
   console.error('사용법: node scripts/upload-certificate-template.mjs "<이미지 경로>"');
@@ -22,12 +20,7 @@ if (!type) {
   process.exit(1);
 }
 
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-admin.initializeApp({
-  credential: admin.credential.cert(JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"))),
-  storageBucket: "aura-d2e32.firebasestorage.app",
-});
+initFirebaseAdmin(admin);
 const bucket = admin.storage().bucket();
 await bucket.file(`certificateAssets/template.${type}`).save(buf, {
   contentType: type === "jpg" ? "image/jpeg" : "image/png",

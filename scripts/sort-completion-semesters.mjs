@@ -3,27 +3,13 @@
 // 관리자가 추가한 순서(생성 순서)가 뒤죽박죽이라 화면에 이상하게 보이던 문제를 고친다.
 //
 // 사용법: npm run sort-completion-semesters
-// (serviceAccountKey.json 필요 — scripts/seed-from-excel.mjs 상단 안내 참고)
+// (gcloud 로그인 필요 — scripts/_firebaseAdmin.mjs 상단 안내 참고)
 // 몇 번을 실행해도 항상 같은 결과로 재정렬되므로 안전하다.
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"));
-} catch {
-  console.error(`서비스 계정 키를 찾을 수 없습니다: ${SERVICE_ACCOUNT_PATH}`);
-  process.exit(1);
-}
-
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 function sortKey(name) {

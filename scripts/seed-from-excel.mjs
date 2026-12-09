@@ -1,8 +1,8 @@
 // AURA 마일리지 DB.xlsx → Firestore(aura-d2e32) 시딩 스크립트
 //
 // 사용법:
-//   1. Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > 새 비공개 키 생성으로 받은
-//      JSON을 D:\aura\serviceAccountKey.json 으로 저장 (절대 커밋 금지, .gitignore에 등록됨)
+//   1. 관리자 Google 계정으로 gcloud auth application-default login (scripts/_firebaseAdmin.mjs 참고).
+//      서비스 계정 키 파일은 쓰지 않는다(만료 없는 전체 권한 키라 PC 유출 시 위험).
 //   2. .env.local의 EXCEL_DB_PATH가 실제 엑셀 경로를 가리키는지 확인
 //   3. npm run seed
 //
@@ -10,35 +10,18 @@
 // Firestore 문서 ID로 사용하므로, 여러 번 실행해도 덮어쓰기만 될 뿐 중복
 // 생성되지 않는다.
 
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import dotenv from "dotenv";
 import xlsx from "xlsx";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env.local") });
 
 const EXCEL_DB_PATH = process.env.EXCEL_DB_PATH;
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-
-if (!EXCEL_DB_PATH) {
-  console.error("EXCEL_DB_PATH가 .env.local에 설정되어 있지 않습니다.");
-  process.exit(1);
-}
-
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"));
-} catch {
-  console.error(`서비스 계정 키를 찾을 수 없습니다: ${SERVICE_ACCOUNT_PATH}`);
-  console.error("Firebase 콘솔 > 프로젝트 설정 > 서비스 계정 > 새 비공개 키 생성 후 위 경로에 저장하세요.");
-  process.exit(1);
-}
-
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 function excelDateToMillis(serial) {

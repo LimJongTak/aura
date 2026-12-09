@@ -11,20 +11,13 @@
 //   PHONE_ENC_KEY=$(npx firebase functions:secrets:access PHONE_ENC_KEY) \
 //   node scripts/migrate-phone-encryption-key.mjs [--apply]
 // --apply 없이 실행하면 바뀔 건수만 보여준다(키 없이도 실행 가능).
-// (serviceAccountKey.json 필요 — scripts/seed-from-excel.mjs 상단 안내 참고)
+// (gcloud 로그인 필요 — scripts/_firebaseAdmin.mjs 상단 안내 참고)
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import crypto from "node:crypto";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-const APPLY = process.argv.includes("--apply");
-
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"))) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 // functions/src/index.ts의 encryptSecret/decryptSecret·PHONE_PATTERN·maskPhone과 같은 형식.

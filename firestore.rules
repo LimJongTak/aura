@@ -279,6 +279,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // 보안 감지 기록(호출 한도 초과·봇 의심·인증 잠금 등) — Cloud Functions만 쓰고, 최고 관리자 화면은
+    // getSecurityOverview 함수로만 본다.
+    match /securityEvents/{id} {
+      allow read, write: if false;
+    }
+
     // 로그인 없이 부르는 Cloud Function의 IP별 호출 횟수 기록: Cloud Functions만 접근한다.
     match /rateLimits/{id} {
       allow read, write: if false;

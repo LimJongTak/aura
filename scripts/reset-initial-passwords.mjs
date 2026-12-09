@@ -4,21 +4,12 @@
 //
 // 사용법: node scripts/reset-initial-passwords.mjs [--apply]
 // --apply 없이 실행하면 대상 건수만 보여준다.
-// (serviceAccountKey.json 필요 — scripts/seed-from-excel.mjs 상단 안내 참고)
+// (gcloud 로그인 필요 — scripts/_firebaseAdmin.mjs 상단 안내 참고)
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-const APPLY = process.argv.includes("--apply");
-const INITIAL_PASSWORD = "00000000";
-const STUDENT_EMAIL_DOMAIN = "s.scnu.ac.kr";
-
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"))) });
+initFirebaseAdmin(admin);
 
 const snap = await admin.firestore().collection("students").where("mustChangePassword", "==", true).get();
 let updated = 0;

@@ -2,26 +2,12 @@
 // 문서(core/energy/physical)에 채워 넣는 1회성 마이그레이션 스크립트.
 //
 // 사용법: node scripts/backfill-track-eligible-departments.mjs
-// (serviceAccountKey.json 필요 — scripts/seed-from-excel.mjs 상단 안내 참고)
+// (gcloud 로그인 필요 — scripts/_firebaseAdmin.mjs 상단 안내 참고)
 
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"));
-} catch {
-  console.error(`서비스 계정 키를 찾을 수 없습니다: ${SERVICE_ACCOUNT_PATH}`);
-  process.exit(1);
-}
-
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 const ELIGIBLE_DEPARTMENT_BY_TRACK_ID = {

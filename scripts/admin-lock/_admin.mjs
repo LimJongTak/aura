@@ -1,14 +1,8 @@
-// scripts/admin-lock/* 공통: serviceAccountKey.json으로 Admin SDK를 초기화한다.
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
+// scripts/admin-lock/* 공통: Admin SDK를 초기화한다(인증은 scripts/_firebaseAdmin.mjs 참고).
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "../_firebaseAdmin.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "..", "serviceAccountKey.json");
-
-admin.initializeApp({ credential: admin.credential.cert(JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"))) });
+initFirebaseAdmin(admin);
 
 export { admin };
 

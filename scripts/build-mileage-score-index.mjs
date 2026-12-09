@@ -2,10 +2,11 @@
 // firestore.rules의 matchesStandardScore가 학생 신청 점수를 이 색인과 대조한다 — 기준표를 바꾼 뒤에는 꼭 다시 실행.
 //   node scripts/build-mileage-score-index.mjs
 import { createRequire } from "node:module";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
 const require = createRequire(new URL("../functions/package.json", import.meta.url));
 const admin = require("firebase-admin");
-admin.initializeApp({ credential: admin.credential.cert(require("../serviceAccountKey.json")) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 
 const snap = await db.collection("activityStandards").get();

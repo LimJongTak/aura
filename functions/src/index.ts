@@ -182,12 +182,13 @@ const APP_CHECK_MODE = defineString("APP_CHECK_MODE", { default: "off" });
 
 type AppCheckedRequest = RawRequestLike & { app?: { appId: string } };
 
-function appCheckPassed(request: AppCheckedRequest, name: string): boolean {
+async function appCheckPassed(request: AppCheckedRequest, name: string): Promise<boolean> {
   // onCall은 토큰이 붙어 있으면 검증한 뒤에만 request.app을 채운다(위조·만료 토큰은 함수 진입 전에 거부).
   if (request.app) return true;
   const mode = APP_CHECK_MODE.value();
   if (mode === "off") return true;
   logger.warn("App Check 토큰 없는 호출", { fn: name, mode });
+  await recordSecurityEvent("app_check_missing", name, { request, detail: { mode } });
   return mode !== "enforce";
 }
 
@@ -199,7 +200,7 @@ async function enforceRateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<void> {
-  if (!appCheckPassed(request, name)) {
+  if (!(await appCheckPassed(request, name))) {
     throw new HttpsError("failed-precondition", "브라우저 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해주세요.");
   }
   if (!(await consumeRateLimit(request, name, limit, windowSeconds))) {
@@ -228,7 +229,64 @@ async function consumeRateLimit(
       expiresAt: admin.firestore.Timestamp.fromMillis(now + windowSeconds * 1000),
     });
     return true;
+  }).then(async (ok) => {
+    if (!ok) await recordSecurityEvent("rate_limit", name, { request, detail: { limit, windowSeconds } });
+    return ok;
   });
+}
+
+// ─── 보안 감지 기록 (최고 관리자 "보안 로그" 화면) ───────────────────────────────
+
+type SecurityEventType =
+  | "rate_limit" // IP별 호출 한도 초과
+  | "app_check_missing" // 이 사이트 브라우저가 아닌 곳(봇·스크립트)에서의 호출 의심
+  | "lookup_locked" // 외부인 조회 비밀번호 연속 실패로 잠금
+  | "cert_verify_locked" // 이수증 본인확인 연속 실패로 잠금
+  | "code_exhausted" // 메일 인증번호 시도 횟수 초과
+  | "admin_denied"; // 관리자가 아닌 계정이 관리자 기능을 호출
+
+const SECURITY_EVENT_RETENTION_MS = 90 * 24 * 60 * 60 * 1000;
+
+/** IP를 화면에 보여줄 만큼만 남긴다(IPv4는 마지막 자리, IPv6는 앞 3마디 뒤를 가린다). 원문은 저장하지 않는다. */
+function maskIp(ip: string): string {
+  if (!ip || ip === "unknown") return "알 수 없음";
+  if (ip.includes(":")) return ip.split(":").slice(0, 3).join(":") + ":*";
+  const p = ip.split(".");
+  return p.length === 4 ? `${p[0]}.${p[1]}.${p[2]}.*` : "알 수 없음";
+}
+
+/**
+ * 보안 감지 이벤트를 남긴다. 같은 종류·함수·IP(또는 대상)는 1시간 단위 문서 하나에 횟수만 올려, 공격이 몰려도 문서가
+ * 폭증하지 않는다. 90일 뒤 지운다(expiresAt TTL). 기록 실패가 본래 기능을 막으면 안 되므로 오류는 삼킨다.
+ */
+async function recordSecurityEvent(
+  type: SecurityEventType,
+  fn: string,
+  opts: { request?: RawRequestLike; subject?: string; detail?: Record<string, unknown> } = {}
+): Promise<void> {
+  try {
+    const now = Date.now();
+    const ip = opts.request ? clientIp(opts.request) : "";
+    const who = opts.request ? clientIpHash(opts.request) : crypto.createHash("sha256").update(opts.subject ?? "-").digest("hex").slice(0, 16);
+    const hour = Math.floor(now / 3_600_000);
+    const ref = admin.firestore().collection("securityEvents").doc(`${type}_${fn}_${who}_${hour}`.slice(0, 1400));
+    await ref.set(
+      {
+        type,
+        fn,
+        ipMasked: ip ? maskIp(ip) : null,
+        subject: opts.subject ? opts.subject.slice(0, 80) : null,
+        detail: opts.detail ?? null,
+        count: admin.firestore.FieldValue.increment(1),
+        firstAt: hour * 3_600_000,
+        lastAt: now,
+        expiresAt: admin.firestore.Timestamp.fromMillis(now + SECURITY_EVENT_RETENTION_MS),
+      },
+      { merge: true }
+    );
+  } catch (e) {
+    logger.error("보안 이벤트 기록 실패", e);
+  }
 }
 
 /** 관리자 함수 공통 확인. firestore.rules의 isAdmin()과 같은 조건이다: admin 클레임(Admin SDK만 심을 수 있음) +
@@ -236,6 +294,10 @@ async function consumeRateLimit(
  *  로그인 시점에 beforeAdminSignIn이 한다. 정지된(disabled) 관리자 문서는 권한이 없다. */
 async function requireAdminAuth(auth: CallableRequest["auth"]): Promise<FirebaseFirestore.DocumentData> {
   if (!auth?.uid) throw new HttpsError("unauthenticated", "로그인이 필요합니다.");
+  if (auth.token.admin !== true) {
+    // 관리자 클레임조차 없는 계정(학생 등)이 관리자 함수를 직접 부른 경우 — 정상 화면에서는 일어나지 않는다.
+    await recordSecurityEvent("admin_denied", "requireAdminAuth", { subject: String(auth.token.email ?? auth.uid) });
+  }
   const problem = adminTokenProblem(auth.token as unknown as Record<string, unknown>, Math.floor(Date.now() / 1000));
   if (problem) throw new HttpsError("permission-denied", problem);
   const doc = await admin.firestore().collection("admins").doc(auth.uid).get();
@@ -401,6 +463,7 @@ async function checkEmailCode(ref: FirebaseFirestore.DocumentReference, code: st
     case "missing":
       throw new HttpsError("failed-precondition", "인증번호를 먼저 요청해주세요.");
     case "exhausted":
+      await recordSecurityEvent("code_exhausted", ref.parent.id, { subject: ref.id });
       throw new HttpsError("resource-exhausted", "시도 횟수를 초과했습니다. 인증번호를 다시 요청해주세요.");
     case "expired":
       throw new HttpsError("deadline-exceeded", "인증번호가 만료되었습니다. 다시 요청해주세요.");
@@ -517,6 +580,7 @@ export const verifyPasswordResetCode = onCall(async (request) => {
     case "missing":
       throw new HttpsError("failed-precondition", "인증번호를 먼저 요청해주세요.");
     case "exhausted":
+      await recordSecurityEvent("code_exhausted", "passwordResetRequests", { request, subject: account.studentId });
       throw new HttpsError("resource-exhausted", "시도 횟수를 초과했습니다. 인증번호를 다시 요청해주세요.");
     case "expired":
       throw new HttpsError("deadline-exceeded", "인증번호가 만료되었습니다. 다시 요청해주세요.");
@@ -1334,7 +1398,7 @@ export const recordView = onCall(async (request) => {
   }
   const db = admin.firestore();
   // 통계 부풀리기 봇은 조용히 세지 않는다(오류를 내면 방문자 화면만 시끄러워진다).
-  if (!appCheckPassed(request, "recordView")) return { counted: false };
+  if (!(await appCheckPassed(request, "recordView"))) return { counted: false };
 
   if (typeof programId === "string") {
     if (!(await consumeRateLimit(request, "recordProgramView", 300, 10 * 60))) return { counted: false };
@@ -1568,6 +1632,7 @@ async function findExternalApplications(
     return false;
   });
   if (locked) {
+    await recordSecurityEvent("lookup_locked", scope, { request });
     throw new HttpsError("resource-exhausted", "조회 비밀번호를 여러 번 틀려 1시간 동안 조회가 제한됩니다.");
   }
 
@@ -2501,6 +2566,17 @@ function quotaExceededError(settings: CertificateSettings, nextAvailableAt: numb
 
 /** 본인확인 실패 횟수를 대조 전에 올린다(동시 요청으로 한도를 넘기지 못하게). 성공하면 clearCertificateGuard로 지운다. */
 async function beginCertificateVerification(ref: FirebaseFirestore.DocumentReference): Promise<void> {
+  try {
+    await runCertificateGuard(ref);
+  } catch (e) {
+    if (e instanceof HttpsError && e.code === "resource-exhausted") {
+      await recordSecurityEvent("cert_verify_locked", "downloadCertificate", { subject: ref.id });
+    }
+    throw e;
+  }
+}
+
+async function runCertificateGuard(ref: FirebaseFirestore.DocumentReference): Promise<void> {
   await admin.firestore().runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data();
     const now = Date.now();
@@ -2910,3 +2986,75 @@ export const revokeFileDownloadTokens = onSchedule(
     if (revoked > 0) logger.info("파일 공개 토큰 제거", { revoked });
   }
 );
+
+// ─── 보안 로그 (최고 관리자 전용 화면 /admin/security) ─────────────────────────
+
+type SecurityLogTs = FirebaseFirestore.Timestamp | undefined;
+const isoOf = (t: SecurityLogTs) => t?.toDate().toISOString() ?? null;
+
+/** 관리자 로그인 IP 기록, 보안 감지 이벤트, 개인정보 열람·내보내기와 관리자 계정 변경 기록을 기간별로 모아 준다. */
+export const getSecurityOverview = onCall(async (request) => {
+  await requireSuperAdmin(request.auth);
+  const days = Number((request.data ?? {}).days);
+  if (![1, 7, 30, 90].includes(days)) throw new HttpsError("invalid-argument", "기간은 1·7·30·90일 중 하나입니다.");
+  const db = admin.firestore();
+  const sinceMs = Date.now() - days * 24 * 60 * 60 * 1000;
+  const since = admin.firestore.Timestamp.fromMillis(sinceMs);
+
+  const [signIns, events, studentExports, bankExports, programReveals, externalReveals, accountLogs, admins] = await Promise.all([
+    db.collection("adminSignInLogs").where("at", ">=", since).orderBy("at", "desc").limit(500).get(),
+    db.collection("securityEvents").where("lastAt", ">=", sinceMs).orderBy("lastAt", "desc").limit(500).get(),
+    db.collection("studentInfoExportLogs").where("exportedAt", ">=", since).orderBy("exportedAt", "desc").limit(100).get(),
+    db.collection("bankAccountExportLogs").where("exportedAt", ">=", since).orderBy("exportedAt", "desc").limit(100).get(),
+    db.collection("programApplicantAccessLogs").where("accessedAt", ">=", since).orderBy("accessedAt", "desc").limit(100).get(),
+    db.collection("externalApplicantAccessLogs").where("accessedAt", ">=", since).orderBy("accessedAt", "desc").limit(100).get(),
+    db.collection("adminAccountLogs").where("at", ">=", since).orderBy("at", "desc").limit(100).get(),
+    db.collection("admins").get(),
+  ]);
+  const adminEmail = new Map(admins.docs.map((d) => [d.id, (d.data().email as string | undefined) ?? d.id]));
+
+  const dataAccess = [
+    ...studentExports.docs.map((d) => {
+      const l = d.data();
+      return { kind: "학생정보 내보내기", by: l.adminEmail ?? adminEmail.get(l.adminUid) ?? null, count: (l.studentIds as unknown[] | undefined)?.length ?? 0, note: `연락처 ${l.phoneCount ?? 0}·계좌 ${l.bankCount ?? 0}건 포함`, at: isoOf(l.exportedAt) };
+    }),
+    ...bankExports.docs.map((d) => {
+      const l = d.data();
+      return { kind: "계좌정보 내보내기(지급용)", by: l.adminEmail ?? adminEmail.get(l.adminUid) ?? null, count: Number(l.matchedCount ?? 0), note: "", at: isoOf(l.exportedAt) };
+    }),
+    ...programReveals.docs.map((d) => {
+      const l = d.data();
+      return { kind: "재학생 신청자 정보 열람", by: l.adminEmail ?? adminEmail.get(l.adminUid) ?? null, count: Number(l.revealedCount ?? 0), note: String(l.purpose ?? ""), at: isoOf(l.accessedAt) };
+    }),
+    ...externalReveals.docs.map((d) => {
+      const l = d.data();
+      return { kind: "외부인 신청자 정보 열람", by: l.adminEmail ?? adminEmail.get(l.adminUid) ?? null, count: Number(l.revealedCount ?? 0), note: String(l.purpose ?? ""), at: isoOf(l.accessedAt) };
+    }),
+    ...accountLogs.docs.map((d) => {
+      const l = d.data();
+      const target = (l.detail as { email?: string } | null)?.email ?? adminEmail.get(l.target) ?? l.target ?? "";
+      return { kind: "관리자 계정 변경", by: adminEmail.get(l.by) ?? l.by ?? null, count: 1, note: `${l.action} · ${target}`, at: isoOf(l.at) };
+    }),
+  ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+
+  return {
+    days,
+    signIns: signIns.docs.map((d) => {
+      const l = d.data();
+      return { email: l.email ?? null, ip: l.ip ?? null, allowed: l.allowed === true, userAgent: l.userAgent ?? null, at: isoOf(l.at) };
+    }),
+    events: events.docs.map((d) => {
+      const e = d.data();
+      return {
+        type: e.type as string,
+        fn: e.fn as string,
+        ipMasked: (e.ipMasked as string | null) ?? null,
+        subject: (e.subject as string | null) ?? null,
+        count: Number(e.count ?? 0),
+        firstAt: new Date(Number(e.firstAt ?? 0)).toISOString(),
+        lastAt: new Date(Number(e.lastAt ?? 0)).toISOString(),
+      };
+    }),
+    dataAccess,
+  };
+});

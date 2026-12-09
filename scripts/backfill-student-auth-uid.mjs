@@ -9,27 +9,16 @@
 // 사용법: node scripts/backfill-student-auth-uid.mjs          (미리보기)
 //         node scripts/backfill-student-auth-uid.mjs --apply  (실제 반영)
 
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import dotenv from "dotenv";
 import admin from "firebase-admin";
+import { initFirebaseAdmin } from "./_firebaseAdmin.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(__dirname, "..", ".env.local") });
 
-const SERVICE_ACCOUNT_PATH =
-  process.env.GOOGLE_APPLICATION_CREDENTIALS || path.join(__dirname, "..", "serviceAccountKey.json");
-
-let serviceAccount;
-try {
-  serviceAccount = JSON.parse(readFileSync(SERVICE_ACCOUNT_PATH, "utf-8"));
-} catch {
-  console.error(`서비스 계정 키를 찾을 수 없습니다: ${SERVICE_ACCOUNT_PATH}`);
-  process.exit(1);
-}
-
-admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+initFirebaseAdmin(admin);
 const db = admin.firestore();
 const STUDENT_EMAIL_DOMAIN = "s.scnu.ac.kr";
 const dryRun = !process.argv.includes("--apply");

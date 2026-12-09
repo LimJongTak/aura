@@ -23,6 +23,7 @@ import {
   Megaphone,
   Menu,
   Send,
+  ShieldAlert,
   ShieldCheck,
   UserPlus,
   Users,
@@ -96,6 +97,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/semesters", label: "학기 관리", icon: CalendarDays },
       { href: "/admin/accounts", label: "관리자 계정", icon: KeyRound, superOnly: true },
+      { href: "/admin/security", label: "보안 로그", icon: ShieldAlert, superOnly: true },
     ],
   },
   {
