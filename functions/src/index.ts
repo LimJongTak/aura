@@ -46,6 +46,7 @@ import {
   compareKoreanNames,
   completionTermOf,
   courseOf,
+  businessYearOf,
   formatSerial,
   hexEqual,
   inferTrack,
@@ -2386,7 +2387,7 @@ export const setAdminAllowedIps = onCall({ secrets: [CF_LIST_TOKEN] }, async (re
 // 본인확인(비밀번호 재입력·학교 메일 인증번호·휴대전화 뒤 4자리·생년월일)을 모두 통과해야 PDF를 받는다.
 //  - PDF는 서버에서만 만든다. 직인이 들어간 배경 양식은 공개 저장소에 올리지 않고 Storage
 //    certificateAssets/(클라이언트 규칙 없음 = 접근 불가)에 두어, 빈 양식을 받아 위조하지 못하게 한다.
-//  - 번호는 certificateCounters/{연도}-{접두어}의 next를 트랜잭션으로 올려 겹치지 않게 매기고, 같은 이수 건이
+//  - 번호는 certificateCounters/{사업연도(3월~이듬해 2월)}-{접두어}의 next를 트랜잭션으로 올려 겹치지 않게 매기고, 같은 이수 건이
 //    두 번 발급되지 않도록 certificateSourceKeys/{해시}를 함께 만든다.
 //  - 생년월일·휴대전화 뒤 4자리처럼 경우의 수가 적은 값은 학생별 실패 횟수를 대조 전에 올려 대입을 막는다.
 // ---------------------------------------------------------------------------
@@ -2720,7 +2721,7 @@ export const issueCertificates = onCall(async (request) => {
   const batch = candidates.slice(0, CERT_ISSUE_BATCH);
   if (batch.length === 0) return { issued: [], skipped, remaining: 0 };
 
-  const year = Number(date.slice(0, 4));
+  const year = businessYearOf(date); // 3월~이듬해 2월 사업연도
   const counterRef = db.collection("certificateCounters").doc(`${year}-${settings.serialPrefix}`);
   const issued = await db.runTransaction(async (tx) => {
     const next = Number((await tx.get(counterRef)).data()?.next ?? 1);

@@ -98,3 +98,12 @@ test("todayKst and isIsoDate", () => {
   assert.ok(!c.isIsoDate("2026-02-30"));
   assert.ok(!c.isIsoDate("2026/12/02"));
 });
+
+test("businessYearOf: March–February business year", () => {
+  assert.equal(c.businessYearOf("2026-03-01"), 2026);
+  assert.equal(c.businessYearOf("2026-12-02"), 2026);
+  assert.equal(c.businessYearOf("2027-01-10"), 2026);
+  assert.equal(c.businessYearOf("2027-02-28"), 2026);
+  assert.equal(c.businessYearOf("2027-03-01"), 2027);
+  assert.equal(c.businessYearOf("2026-02-28"), 2025);
+});

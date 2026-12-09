@@ -138,6 +138,16 @@ export function inferTrack<T extends TrackLike>(
   return byDept.length === 1 ? byDept[0] : null;
 }
 
+/**
+ * 번호에 붙는 사업연도. 사업은 3월~이듬해 2월 단위라 1·2월 발급분은 전년도 번호를 이어 쓴다
+ * (예: 2027-02-15 발급 → 2026). 발급일 "YYYY-MM-DD" 기준.
+ */
+export function businessYearOf(isoDate: string): number {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  return month <= 2 ? year - 1 : year;
+}
+
 export function formatSerial(year: number, prefix: string, seq: number): string {
   return `${year}-${prefix}-${String(seq).padStart(4, "0")}`;
 }

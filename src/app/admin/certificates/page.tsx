@@ -22,6 +22,7 @@ import {
   subscribeCertificateSettings,
   subscribeCertificates,
   updateCertificate,
+  businessYearOf,
   uploadCertificateTemplate,
   type CertificateEditableFields,
   type IssueCertificatesResult,
@@ -508,7 +509,7 @@ function SettingsCard({ settings }: { settings: CertificateSettings }) {
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => setDraft(settings), [settings]);
-  const year = Number(todayKst().slice(0, 4));
+  const year = businessYearOf(todayKst());
   useEffect(() => {
     getNextCertificateSeq(year, settings.serialPrefix)
       .then(setNextSeq)
@@ -645,7 +646,7 @@ function SettingsCard({ settings }: { settings: CertificateSettings }) {
             </div>
             <p className="mt-1 text-[11px] text-muted">
               다음 발급 번호: <b className="text-foreground">{nextSeq === null ? "-" : `${year}-${settings.serialPrefix}-${String(nextSeq).padStart(4, "0")}`}</b>{" "}
-              (연도는 발급일 기준, 연도가 바뀌면 0001부터)
+              (연도는 사업연도 3월~이듬해 2월 기준 — 1·2월 발급은 전년도 번호, 3월부터 0001)
             </p>
           </div>
           <div>

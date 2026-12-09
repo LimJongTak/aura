@@ -69,6 +69,16 @@ export async function saveCertificateSettings(s: CertificateSettings): Promise<v
   );
 }
 
+/**
+ * 번호에 붙는 사업연도. 사업은 3월~이듬해 2월 단위라 1·2월 발급분은 전년도 번호를 이어 쓴다
+ * (예: 2027-02-15 → 2026). 서버(functions/src/certificateCore.ts)와 같은 규칙.
+ */
+export function businessYearOf(isoDate: string): number {
+  const year = Number(isoDate.slice(0, 4));
+  const month = Number(isoDate.slice(5, 7));
+  return month <= 2 ? year - 1 : year;
+}
+
 /** 다음에 붙을 일련번호(없으면 1). */
 export async function getNextCertificateSeq(year: number, prefix: string): Promise<number> {
   const snap = await getDoc(doc(db, "certificateCounters", `${year}-${prefix}`));
