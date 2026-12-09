@@ -134,10 +134,44 @@ const renderAdminFn = httpsCallable<{ serials: string[] }, { fileName: string; p
   { timeout: 130_000 }
 );
 
-export async function downloadCertificatesAsAdmin(serials: string[]): Promise<{ skipped: number }> {
-  const { data } = await renderAdminFn({ serials });
-  savePdf(data.pdfBase64, data.fileName);
+/**
+ * 관리자 일괄 내려받기.
+ * - "merged": 서버가 만든 한 PDF 그대로(원본처럼 "이수증_…~0021_21명.pdf").
+ * - "split": 같은 PDF를 브라우저에서 한 장씩 나눠 "이수증_번호_이름.pdf" 파일들을 ZIP 하나로 묶는다.
+ *   서버는 발급 상태인 건만 번호순으로 한 장씩 그리므로, 같은 규칙으로 고른 목록과 쪽 수가 맞는지 확인한다.
+ */
+export async function downloadCertificatesAsAdmin(
+  certs: Pick<Certificate, "serial" | "name" | "status">[],
+  mode: "merged" | "split" = "merged"
+): Promise<{ skipped: number }> {
+  const { data } = await renderAdminFn({ serials: certs.map((c) => c.serial) });
+  if (mode === "merged") {
+    savePdf(data.pdfBase64, data.fileName);
+    return { skipped: data.skipped };
+  }
+  const issued = [...new Map(certs.filter((c) => c.status === "발급").map((c) => [c.serial, c])).values()].sort((a, b) =>
+    a.serial.localeCompare(b.serial)
+  );
+  const [{ PDFDocument }, { zipSync }] = await Promise.all([import("pdf-lib"), import("fflate")]);
+  const merged = await PDFDocument.load(base64ToBytes(data.pdfBase64));
+  if (merged.getPageCount() !== issued.length) {
+    throw new Error(`쪽 수(${merged.getPageCount()})와 이수증 수(${issued.length})가 맞지 않아요.`);
+  }
+  const files: Record<string, Uint8Array> = {};
+  for (let i = 0; i < issued.length; i++) {
+    const single = await PDFDocument.create();
+    const [page] = await single.copyPages(merged, [i]);
+    single.addPage(page);
+    files[safeFileName(`이수증_${issued[i].serial}_${issued[i].name}.pdf`)] = await single.save();
+  }
+  // PDF는 이미 압축돼 있어 다시 압축해도 거의 줄지 않는다 — 그대로 담아 빠르게 묶는다.
+  const zip = zipSync(files, { level: 0 });
+  saveBlob(new Blob([zip as BlobPart], { type: "application/zip" }), data.fileName.replace(/\.pdf$/i, ".zip"));
   return { skipped: data.skipped };
+}
+
+function safeFileName(name: string): string {
+  return name.replace(/[\\/:*?"<>|]/g, "_");
 }
 
 const setBirthDatesFn = httpsCallable<
@@ -222,11 +256,19 @@ export async function downloadMyCertificate(input: {
   savePdf(data.pdfBase64, data.fileName);
 }
 
-function savePdf(base64: string, fileName: string) {
+function base64ToBytes(base64: string): Uint8Array {
   const bin = atob(base64);
   const bytes = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  return bytes;
+}
+
+function savePdf(base64: string, fileName: string) {
+  saveBlob(new Blob([base64ToBytes(base64) as BlobPart], { type: "application/pdf" }), fileName);
+}
+
+function saveBlob(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = fileName;

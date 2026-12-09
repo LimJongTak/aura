@@ -127,9 +127,9 @@ export default function AdminCertificatesPage() {
     }
   }
 
-  async function downloadPdf(serials: string[]) {
+  async function downloadPdf(targets: Certificate[], mode: "merged" | "split") {
     await run(async () => {
-      const { skipped } = await downloadCertificatesAsAdmin(serials);
+      const { skipped } = await downloadCertificatesAsAdmin(targets, mode);
       return skipped > 0 ? `발급 취소된 ${skipped}건은 빼고 내려받았어요.` : undefined;
     }, "PDF를 만들지 못했어요. 양식이 등록됐는지 확인해주세요.");
   }
@@ -188,13 +188,26 @@ export default function AdminCertificatesPage() {
                 className="w-48 py-2 pl-9"
               />
             </div>
+            <span className="text-xs font-semibold text-muted">
+              {selectedCerts.length > 0 ? `선택 ${selectedCerts.length}건` : `목록 전체 ${filtered.length}건`}
+            </span>
             <Button
               size="sm"
               variant="outline"
               disabled={busy || filtered.length === 0}
-              onClick={() => downloadPdf((selectedCerts.length > 0 ? selectedCerts : filtered).map((c) => c.serial))}
+              title="모든 이수증을 PDF 한 파일에 담아 받습니다."
+              onClick={() => downloadPdf(selectedCerts.length > 0 ? selectedCerts : filtered, "merged")}
             >
-              <Download size={15} /> {selectedCerts.length > 0 ? `선택 ${selectedCerts.length}건` : "목록 전체"} PDF
+              <Download size={15} /> 한 파일(PDF)
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || filtered.length === 0}
+              title="한 명씩 나눈 PDF(이수증_번호_이름.pdf)를 ZIP 하나로 묶어 받습니다."
+              onClick={() => downloadPdf(selectedCerts.length > 0 ? selectedCerts : filtered, "split")}
+            >
+              <Download size={15} /> 개별 파일(ZIP)
             </Button>
           </div>
         </div>
@@ -353,7 +366,7 @@ export default function AdminCertificatesPage() {
                     </td>
                     <td className="whitespace-nowrap px-2 py-2.5">
                       <div className="flex items-center gap-1">
-                        <IconButton label="PDF" disabled={busy || c.status !== "발급"} onClick={() => downloadPdf([c.serial])}>
+                        <IconButton label="PDF" disabled={busy || c.status !== "발급"} onClick={() => downloadPdf([c], "merged")}>
                           <Download size={15} />
                         </IconButton>
                         <IconButton label="수정" disabled={busy} onClick={() => setEditing(c)}>
