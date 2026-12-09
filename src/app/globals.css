@@ -171,3 +171,72 @@ body {
   background: var(--color-primary-light);
   color: var(--color-primary-dark);
 }
+
+/* 메인 홈 한 화면씩 넘기기(HomeSectionPager) — 휴대폰 포함. 가로로 눕힌 휴대폰처럼 화면 높이가 아주 낮을 때만 끈다.
+ * 화면보다 긴 섹션(점수표 등)은 그 안에서 평소처럼 스크롤된다. */
+@media (min-height: 480px) {
+  html.home-snap {
+    scroll-snap-type: y mandatory;
+    scroll-padding-top: var(--home-header-h, 64px);
+  }
+  html.home-snap [data-home-page] {
+    scroll-snap-align: start;
+    min-height: calc(100svh - var(--home-header-h, 64px));
+    align-content: center;
+  }
+  html.home-snap footer {
+    scroll-snap-align: end;
+  }
+  html.home-snap .home-scroll-hint,
+  html.home-snap .home-pager {
+    display: flex;
+  }
+}
+
+/* 섹션이 화면에 들어오면(data-inview) 내용이 아래에서 떠오르듯 나타난다. 움직임 줄이기 설정이면 끈다. */
+@media (min-height: 480px) and (prefers-reduced-motion: no-preference) {
+  html.home-snap .home-reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 0.7s ease,
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  html.home-snap .home-reveal.home-reveal-late {
+    transition-delay: 0.15s;
+  }
+  html.home-snap [data-inview] .home-reveal {
+    opacity: 1;
+    transform: none;
+  }
+  .home-scroll-dot {
+    animation: home-scroll-dot 1.6s ease-in-out infinite;
+  }
+  .home-scroll-chevron {
+    animation: home-scroll-chevron 1.6s ease-in-out infinite;
+  }
+}
+@keyframes home-scroll-dot {
+  0% {
+    opacity: 0;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@keyframes home-scroll-chevron {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.5;
+  }
+  50% {
+    transform: translateY(4px);
+    opacity: 1;
+  }
+}

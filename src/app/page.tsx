@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { HomeSectionPager } from "@/components/home/HomeSectionPager";
 import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
+import { cn } from "@/lib/utils/cn";
 
 const AURA_LETTERS = [
   { word: "AI", title: "AI 기반 학습", desc: "AI 교육에 참여하며 디지털 역량의 기초를 다집니다.", Icon: BrainCircuit },
@@ -82,48 +84,111 @@ const ADVANCED_REQUIREMENTS = [
   { count: "1개", label: "비교과 프로그램 이수" },
 ];
 
-/** 섹션 위쪽 작은 번호 라벨 — 섹션 사이 구분선과 함께 각 칸의 시작을 알려준다. */
-function Eyebrow({ no, label }: { no: string; label: string }) {
+/** 첫 화면 요약 — 아래 안내(학기별 지급 한도·중고급 이수 장학금)와 같은 금액. */
+const HERO_STATS = [
+  { value: "150만원", label: "참여학과 학기별 최대" },
+  { value: "100만원", label: "비참여학과 학기별 최대" },
+  { value: "150만원", label: "중고급 이수 별도 장학금" },
+];
+
+/**
+ * 한 화면씩 넘기는 섹션 — 아래 각 <section>의 id와 맞춘다. dark는 배경이 진한 섹션(점 표시·스크롤 안내를 흰색으로).
+ * 섹션마다 배경을 번갈아 바꿔 넘길 때 화면이 바뀌는 느낌이 들게 한다.
+ */
+const HOME_PAGES = [
+  { id: "home-top", label: "HOME" },
+  { id: "home-about", label: "ABOUT" },
+  { id: "home-howto", label: "HOW TO" },
+  { id: "home-advanced", label: "ADVANCED TRACK", dark: true },
+  { id: "home-notice", label: "NOTICE" },
+  { id: "home-table", label: "A.U.R.A TABLE" },
+];
+
+/** 섹션 위쪽 작은 번호 라벨. */
+function Eyebrow({ no, label, dark }: { no: string; label: string; dark?: boolean }) {
   return (
-    <p className="mb-4 flex items-center gap-2 text-xs font-bold tracking-wider text-primary">
-      <span className="rounded-full bg-primary-light px-2 py-0.5">{no}</span>
+    <p className={cn("mb-4 flex items-center gap-2 text-xs font-bold tracking-wider", dark ? "text-white/80" : "text-primary")}>
+      <span className={cn("rounded-full px-2 py-0.5", dark ? "bg-white/15 text-white" : "bg-primary-light")}>{no}</span>
       {label}
     </p>
   );
 }
 
-function SectionHeading({ no, label, title, desc }: { no: string; label: string; title: string; desc?: string }) {
+function SectionHeading({
+  no,
+  label,
+  title,
+  desc,
+  dark,
+}: {
+  no: string;
+  label: string;
+  title: string;
+  desc?: string;
+  dark?: boolean;
+}) {
   return (
-    <div className="max-w-2xl">
-      <Eyebrow no={no} label={label} />
-      <h2 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-4xl">{title}</h2>
-      {desc && <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">{desc}</p>}
+    <div className="home-reveal max-w-2xl">
+      <Eyebrow no={no} label={label} dark={dark} />
+      <h2 className={cn("text-2xl font-extrabold tracking-tight sm:text-4xl", dark ? "text-white" : "text-foreground")}>
+        {title}
+      </h2>
+      {desc && (
+        <p className={cn("mt-3 text-sm leading-relaxed sm:text-base", dark ? "text-white/75" : "text-muted")}>{desc}</p>
+      )}
     </div>
   );
 }
 
-export default function HomePage() {
+/** 화면 너비 전체에 배경을 깔고, 내용은 가운데 6xl 폭에 둔다. */
+function HomePage({
+  id,
+  className,
+  innerClassName,
+  children,
+}: {
+  id: string;
+  className?: string;
+  innerClassName?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section id={id} data-home-page className={cn("relative overflow-hidden px-4 sm:px-6", className)}>
+      <div className={cn("relative mx-auto max-w-6xl pb-16 pt-10 sm:py-24", innerClassName)}>{children}</div>
+    </section>
+  );
+}
+
+export default function Home() {
   return (
     <div>
-      {/* Hero — 가운데 정렬 큰 제목 + 은은한 배경 번짐(과하지 않게 아주 옅게) */}
-      <section className="relative overflow-hidden">
+      <HomeSectionPager sections={HOME_PAGES} />
+
+      {/* HOME — 은은한 인디고 번짐 + 점 격자 배경 */}
+      <section id="home-top" data-home-page className="relative overflow-hidden bg-background">
         <div
           aria-hidden
-          className="pointer-events-none absolute left-1/2 top-[-180px] h-[480px] w-[820px] -translate-x-1/2 rounded-full opacity-60 blur-3xl"
+          className="pointer-events-none absolute inset-0 opacity-[0.35] [background-image:radial-gradient(rgba(75,71,224,0.25)_1px,transparent_1px)] [background-size:22px_22px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute left-1/2 top-[-160px] h-[560px] w-[900px] -translate-x-1/2 rounded-full blur-3xl"
           style={{
-            background:
-              "radial-gradient(closest-side, rgba(75,71,224,0.16), rgba(75,71,224,0.06) 55%, transparent)",
+            background: "radial-gradient(closest-side, rgba(75,71,224,0.22), rgba(75,71,224,0.08) 55%, transparent)",
           }}
         />
-        <div className="relative mx-auto max-w-4xl px-4 pb-16 pt-16 text-center sm:px-6 sm:pb-24 sm:pt-24">
-          <h1 className="text-4xl font-extrabold tracking-tight text-foreground sm:text-6xl">
+        <div className="relative mx-auto max-w-4xl px-4 pb-20 pt-16 text-center sm:px-6 sm:pb-28 sm:pt-24">
+          <p className="home-reveal mx-auto inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-primary backdrop-blur">
+            국립순천대학교 AI인재양성부트캠프사업단
+          </p>
+          <h1 className="home-reveal mt-6 text-4xl font-extrabold tracking-tight text-foreground sm:text-7xl">
             A.U.R.A <span className="text-primary">마일리지</span>
           </h1>
-          <p className="mx-auto mt-5 max-w-2xl text-sm leading-relaxed text-muted sm:text-lg">
+          <p className="home-reveal mx-auto mt-6 max-w-2xl text-sm leading-relaxed text-muted sm:text-lg">
             교육 참여, 활동, 성과에 따라 부여되는 점수로, 장학금(학기별 최대 150만원, 비참여학과
             100만원)으로 환산됩니다. 마일리지 조회부터 신청, 중고급 이수 신청까지 한 곳에서.
           </p>
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
+          <div className="home-reveal mt-9 flex flex-wrap justify-center gap-3">
             <Link href="/apply">
               <Button size="lg">
                 <ClipboardList size={18} /> 마일리지 신청
@@ -137,192 +202,210 @@ export default function HomePage() {
           </div>
           <Link
             href="/privacy-consent"
-            className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-primary"
+            className="home-reveal mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-muted transition hover:text-primary"
           >
             <ShieldCheck size={16} /> 개인정보 동의 확인
           </Link>
+          <dl className="home-reveal mx-auto mt-8 grid sm:mt-12 max-w-xl grid-cols-3 divide-x divide-border rounded-2xl border border-border/70 bg-white/80 py-4 backdrop-blur">
+            {HERO_STATS.map((s) => (
+              <div key={s.label} className="px-2">
+                <dt className="text-[11px] font-semibold text-muted sm:text-xs">{s.label}</dt>
+                <dd className="mt-1 text-lg font-extrabold tracking-tight text-foreground sm:text-2xl">{s.value}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      <div className="mx-auto max-w-6xl divide-y divide-border px-4 sm:px-6 [&>section]:py-16 sm:[&>section]:py-24 [&>section:first-child]:border-t [&>section:first-child]:border-border [&>section:last-child]:pb-12">
-        {/* A.U.R.A란? */}
-        <section>
-          <SectionHeading
-            no="01"
-            label="ABOUT"
-            title="A.U.R.A 마일리지란?"
-            desc="AI인재양성부트캠프 활동에 참여하고 성장할수록 쌓이는 점수입니다. 사업과 직접 관련된 활동만 인정되며, 관련 없는 자격증·경진대회·인턴십 등은 제외됩니다."
-          />
-          <div className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {AURA_LETTERS.map(({ word, title, desc, Icon }, i) => (
-              <Card key={i} className="relative flex flex-col overflow-hidden">
-                <span
-                  aria-hidden
-                  className="pointer-events-none absolute -right-2 -top-5 select-none text-8xl font-black text-primary/[0.06]"
-                >
-                  {word[0]}
-                </span>
-                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-light text-primary">
-                  <Icon size={20} />
-                </span>
-                <p className="mt-6 text-2xl font-extrabold tracking-tight text-foreground">
-                  <span className="text-primary">{word[0]}</span>
-                  {word.slice(1)}
-                </p>
-                <p className="mt-1 text-sm font-semibold text-foreground/80">{title}</p>
-                <p className="mt-2 text-sm leading-relaxed text-muted">{desc}</p>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* 이용 방법 */}
-        <section>
-          <SectionHeading
-            no="02"
-            label="HOW TO"
-            title="이용 방법"
-            desc="확인하고, 신청하고, 이수까지. 세 단계면 충분합니다."
-          />
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {USAGE_STEPS.map(({ href, title, desc, Icon }, i) => (
-              <Link key={href} href={href} className="group">
-                <Card className="flex h-full flex-col transition group-hover:-translate-y-0.5 group-hover:border-primary/40">
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary-light text-primary">
-                      <Icon size={20} />
-                    </span>
-                    <span className="text-xs font-bold tracking-wider text-primary">
-                      STEP {String(i + 1).padStart(2, "0")}
-                    </span>
-                  </div>
-                  <p className="mt-5 text-lg font-bold text-foreground">{title}</p>
-                  <p className="mt-2 flex-1 text-sm leading-relaxed text-muted">{desc}</p>
-                  <span className="mt-6 inline-flex items-center gap-1.5 text-sm font-semibold text-foreground transition group-hover:text-primary">
-                    바로가기 <ArrowRight size={15} className="transition group-hover:translate-x-0.5" />
-                  </span>
-                </Card>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        {/* 중고급 이수자 — 목업의 Pricing 섹션 구성 */}
-        <section className="grid gap-6 lg:grid-cols-[1fr_1.35fr] lg:gap-8">
-          <div className="flex flex-col gap-6">
-            <SectionHeading
-              no="03"
-              label="ADVANCED TRACK"
-              title="중고급 이수자 신청"
-              desc="참여학과(인공지능공학·전기공학·전자공학전공) 학생을 위한 별도 트랙입니다. 아래 조건을 모두 채우고 사업단 승인을 받으면, 마일리지와는 별개로 장학금이 지급됩니다."
-            />
-            <Card className="mt-auto">
-              <p className="text-xl font-extrabold tracking-tight text-foreground">
-                내가 요건을 충족했는지
-                <br />
-                먼저 확인해보세요
-              </p>
-              <p className="mt-2 text-sm text-muted">이수 과목과 성적증명서를 보내면 사업단이 신청 전에 요건을 확인해드려요.</p>
-              <Link href="/apply-advanced/eligibility-check" className="mt-5 block">
-                <Button size="lg" className="w-full">
-                  요건 확인하기
-                </Button>
-              </Link>
-            </Card>
-          </div>
-
-          <Card className="flex flex-col p-6 sm:p-8">
-            <p className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">신청 조건</p>
-            <p className="mt-2 text-sm text-muted">아래 조건을 모두 충족해야 합니다.</p>
-            <ul className="mt-6 flex flex-col gap-4">
-              {ADVANCED_REQUIREMENTS.map((r) => (
-                <li key={r.label} className="flex gap-3">
-                  <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-primary" />
-                  <div>
-                    <p className="font-semibold text-foreground">
-                      {r.label} <span className="text-primary">{r.count}</span>
-                    </p>
-                    {r.hint && <p className="mt-0.5 text-sm text-muted">{r.hint}</p>}
-                  </div>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/apply-advanced"
-              className="group mt-8 flex items-center justify-between rounded-2xl bg-surface px-6 py-5 transition hover:bg-primary-light"
+      {/* 01 A.U.R.A란? — 흰 배경 */}
+      <HomePage id="home-about" className="bg-white">
+        <SectionHeading
+          no="01"
+          label="ABOUT"
+          title="A.U.R.A 마일리지란?"
+          desc="AI인재양성부트캠프 활동에 참여하고 성장할수록 쌓이는 점수입니다. 사업과 직접 관련된 활동만 인정되며, 관련 없는 자격증·경진대회·인턴십 등은 제외됩니다."
+        />
+        <div className="home-reveal home-reveal-late mt-6 grid grid-cols-2 gap-3 sm:mt-10 sm:gap-4 lg:grid-cols-4">
+          {AURA_LETTERS.map(({ word, title, desc, Icon }, i) => (
+            <Card
+              key={i}
+              className="group relative flex flex-col overflow-hidden bg-background p-4 sm:p-6 transition hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg"
             >
-              <div>
-                <p className="text-xs font-semibold text-muted">별도 장학금</p>
-                <p className="mt-1 text-3xl font-extrabold tracking-tight text-foreground sm:text-4xl">
-                  150만원
-                </p>
-              </div>
-              <ArrowRight size={22} className="text-foreground transition group-hover:translate-x-1 group-hover:text-primary" />
-            </Link>
-          </Card>
-        </section>
-
-        {/* 신청 시 꼭 확인하세요 — 목업의 FAQ 섹션 구성 */}
-        <section className="grid gap-8 lg:grid-cols-[1fr_1.6fr]">
-          <div>
-            <Eyebrow no="04" label="NOTICE" />
-            <h2 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-5xl">
-              신청 전<br className="hidden lg:block" /> 꼭 확인하세요
-            </h2>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
-              반려나 지급 누락이 없도록, 신청하기 전에 아래 {NOTICES.length}가지를 확인해주세요.
-            </p>
-          </div>
-          <div className="flex flex-col gap-3">
-            {NOTICES.map((n, i) => (
-              <details
-                key={n.title}
-                open={i === 0}
-                className="group rounded-2xl border border-border/70 bg-white px-5 py-4 transition open:border-primary/30 sm:px-6"
+              <span
+                aria-hidden
+                className="pointer-events-none absolute -right-2 -top-5 select-none text-8xl font-black text-primary/[0.07] transition group-hover:text-primary/[0.14]"
               >
-                <summary className="flex cursor-pointer list-none items-center gap-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden">
-                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-light text-xs font-bold text-primary">
-                    {i + 1}
-                  </span>
-                  <span className="flex-1">{n.title}</span>
-                  <Plus size={18} className="shrink-0 text-muted transition group-open:rotate-45" />
-                </summary>
-                <p className="mt-2.5 pl-10 text-sm leading-relaxed text-muted">{n.body}</p>
-              </details>
-            ))}
-          </div>
-        </section>
+                {word[0]}
+              </span>
+              <span className="flex h-9 w-9 items-center sm:h-11 sm:w-11 justify-center rounded-xl bg-primary text-white">
+                <Icon size={20} />
+              </span>
+              <p className="mt-4 text-xl sm:mt-6 sm:text-2xl font-extrabold tracking-tight text-foreground">
+                <span className="text-primary">{word[0]}</span>
+                {word.slice(1)}
+              </p>
+              <p className="mt-1 text-sm font-semibold text-foreground/80">{title}</p>
+              <p className="mt-1.5 text-xs leading-relaxed text-muted sm:mt-2 sm:text-sm">{desc}</p>
+            </Card>
+          ))}
+        </div>
+      </HomePage>
 
-        {/* 점수표 */}
-        <section>
-          <SectionHeading
-            no="05"
-            label="A.U.R.A TABLE"
-            title="마일리지 점수표"
-            desc="활동별 마일리지입니다. 신청할 때 세부 활동을 고르면 점수가 자동으로 표시됩니다."
+      {/* 02 이용 방법 — 연한 인디고 그라데이션 */}
+      <HomePage id="home-howto" className="bg-[linear-gradient(180deg,#eceefe_0%,#dfe3fc_100%)]">
+        <SectionHeading
+          no="02"
+          label="HOW TO"
+          title="이용 방법"
+          desc="확인하고, 신청하고, 이수까지. 세 단계면 충분합니다."
+        />
+        <div className="home-reveal home-reveal-late relative mt-6 grid gap-3 sm:mt-10 sm:gap-4 md:grid-cols-3">
+          {/* 단계를 잇는 점선(넓은 화면) */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-[16%] right-[16%] top-[46px] hidden border-t-2 border-dashed border-primary/25 md:block"
           />
-          <Card className="mt-8 overflow-x-auto p-0">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-border bg-surface text-muted">
-                  <th className="px-5 py-3.5 font-semibold">구분</th>
-                  <th className="px-5 py-3.5 font-semibold">세부 활동</th>
-                  <th className="px-5 py-3.5 text-right font-semibold">마일리지</th>
+          {USAGE_STEPS.map(({ href, title, desc, Icon }, i) => (
+            <Link key={href} href={href} className="group relative">
+              <Card className="flex h-full flex-col p-4 transition sm:p-6 group-hover:-translate-y-1 group-hover:border-primary/40 group-hover:shadow-lg">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center sm:h-11 sm:w-11 justify-center rounded-xl bg-primary text-white">
+                    <Icon size={20} />
+                  </span>
+                  <span className="text-3xl font-black sm:text-4xl tracking-tight text-primary/15">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                </div>
+                <p className="mt-3 text-base font-bold sm:mt-5 sm:text-lg text-foreground">{title}</p>
+                <p className="mt-1.5 flex-1 text-xs sm:mt-2 sm:text-sm leading-relaxed text-muted">{desc}</p>
+                <span className="mt-3 inline-flex items-center max-sm:hidden sm:mt-6 gap-1.5 text-sm font-semibold text-primary">
+                  바로가기 <ArrowRight size={15} className="transition group-hover:translate-x-1" />
+                </span>
+              </Card>
+            </Link>
+          ))}
+        </div>
+      </HomePage>
+
+      {/* 03 중고급 이수자 — 진한 인디고 배경으로 강조 */}
+      <HomePage
+        id="home-advanced"
+        className="bg-[linear-gradient(135deg,#2a2690_0%,#3632b8_45%,#4b47e0_100%)]"
+        innerClassName="grid gap-6 lg:grid-cols-[1fr_1.35fr] lg:gap-8"
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-40 -top-40 h-[420px] w-[420px] rounded-full bg-white/10 blur-3xl"
+        />
+        <div className="relative flex flex-col gap-6">
+          <SectionHeading
+            dark
+            no="03"
+            label="ADVANCED TRACK"
+            title="중고급 이수자 신청"
+            desc="참여학과(인공지능공학·전기공학·전자공학전공) 학생을 위한 별도 트랙입니다. 아래 조건을 모두 채우고 사업단 승인을 받으면, 마일리지와는 별개로 장학금이 지급됩니다."
+          />
+          <div className="home-reveal home-reveal-late mt-auto rounded-2xl border border-white/15 bg-white/10 p-5 backdrop-blur sm:p-6">
+            <p className="text-xl font-extrabold tracking-tight text-white">
+              내가 요건을 충족했는지
+              <br />
+              먼저 확인해보세요
+            </p>
+            <p className="mt-2 text-sm text-white/70">이수 과목과 성적증명서를 보내면 사업단이 신청 전에 요건을 확인해드려요.</p>
+            <Link href="/apply-advanced/eligibility-check" className="mt-5 block">
+              <Button size="lg" variant="white" className="w-full">
+                요건 확인하기
+              </Button>
+            </Link>
+          </div>
+        </div>
+
+        <Card className="home-reveal home-reveal-late relative flex flex-col p-5 shadow-2xl sm:p-8">
+          <p className="text-xl font-extrabold tracking-tight text-foreground sm:text-2xl">신청 조건</p>
+          <p className="mt-2 text-sm text-muted">아래 조건을 모두 충족해야 합니다.</p>
+          <ul className="mt-4 flex flex-col gap-3 sm:mt-6 sm:gap-4">
+            {ADVANCED_REQUIREMENTS.map((r) => (
+              <li key={r.label} className="flex gap-3">
+                <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-primary" />
+                <div>
+                  <p className="font-semibold text-foreground">
+                    {r.label} <span className="text-primary">{r.count}</span>
+                  </p>
+                  {r.hint && <p className="mt-0.5 text-sm text-muted">{r.hint}</p>}
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Link
+            href="/apply-advanced"
+            className="group mt-6 flex items-center justify-between rounded-2xl bg-primary-light px-5 py-4 sm:mt-8 sm:px-6 sm:py-5 transition hover:bg-primary hover:text-white"
+          >
+            <div>
+              <p className="text-xs font-semibold text-primary group-hover:text-white/80">별도 장학금</p>
+              <p className="mt-1 text-2xl font-extrabold tracking-tight text-foreground group-hover:text-white sm:text-4xl">
+                150만원
+              </p>
+            </div>
+            <ArrowRight size={22} className="text-primary transition group-hover:translate-x-1 group-hover:text-white" />
+          </Link>
+        </Card>
+      </HomePage>
+
+      {/* 04 신청 시 꼭 확인하세요 — 흰 배경 */}
+      <HomePage id="home-notice" className="bg-white" innerClassName="grid gap-8 lg:grid-cols-[1fr_1.6fr]">
+        <div className="home-reveal">
+          <Eyebrow no="04" label="NOTICE" />
+          <h2 className="text-3xl font-extrabold leading-tight tracking-tight text-foreground sm:text-5xl">
+            신청 전<br className="hidden lg:block" /> 꼭 확인하세요
+          </h2>
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
+            반려나 지급 누락이 없도록, 신청하기 전에 아래 {NOTICES.length}가지를 확인해주세요.
+          </p>
+        </div>
+        <div className="home-reveal home-reveal-late flex flex-col gap-2 sm:gap-3">
+          {NOTICES.map((n, i) => (
+            <details
+              key={n.title}
+              open={i === 0}
+              className="group rounded-2xl border border-border/70 bg-background px-5 py-4 transition open:border-primary/30 open:bg-white open:shadow-md sm:px-6"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-3 font-semibold text-foreground [&::-webkit-details-marker]:hidden">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary-light text-xs font-bold text-primary transition group-open:bg-primary group-open:text-white">
+                  {i + 1}
+                </span>
+                <span className="flex-1">{n.title}</span>
+                <Plus size={18} className="shrink-0 text-muted transition group-open:rotate-45" />
+              </summary>
+              <p className="mt-2.5 pl-10 text-sm leading-relaxed text-muted">{n.body}</p>
+            </details>
+          ))}
+        </div>
+      </HomePage>
+
+      {/* 05 점수표 — 연한 인디고 → 기본 배경, 표는 처음 모양 그대로 */}
+      <HomePage id="home-table" className="bg-[linear-gradient(180deg,#eceefe_0%,#f5f7fb_100%)]" innerClassName="pb-12 sm:pb-16">
+        <SectionHeading no="05" label="A.U.R.A TABLE" title="마일리지 점수표" desc="활동별로 부여되는 마일리지입니다." />
+        <Card className="home-reveal home-reveal-late mt-8 overflow-x-auto p-0">
+          <table className="w-full text-left text-xs sm:text-sm">
+            <thead>
+              <tr className="border-b border-border bg-surface text-muted">
+                <th className="px-5 py-3.5 font-semibold">구분</th>
+                <th className="px-5 py-3.5 font-semibold">세부 활동</th>
+                <th className="px-5 py-3.5 text-right font-semibold">마일리지</th>
+              </tr>
+            </thead>
+            <tbody>
+              {MILEAGE_SCORE_TABLE.map((row, i) => (
+                <tr key={i} className="border-b border-border/70 last:border-0">
+                  <td className="px-5 py-2.5 font-semibold text-muted">{row.group}</td>
+                  <td className="px-5 py-2.5">{row.label}</td>
+                  <td className="px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {MILEAGE_SCORE_TABLE.map((row, i) => (
-                  <tr key={i} className="border-b border-border/70 last:border-0">
-                    <td className="px-5 py-2.5 font-semibold text-muted">{row.group}</td>
-                    <td className="px-5 py-2.5">{row.label}</td>
-                    <td className="px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        </section>
-      </div>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      </HomePage>
     </div>
   );
 }
