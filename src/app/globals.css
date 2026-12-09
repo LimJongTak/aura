@@ -192,6 +192,13 @@ body {
     display: flex;
   }
 }
+/* 휴대폰: 옆 점 표시는 카드 가장자리를 가려서 숨기고, 스크롤 안내는 첫 화면에서만(긴 섹션 내용을 가리지 않게). */
+@media (min-height: 480px) and (max-width: 767px) {
+  html.home-snap .home-pager,
+  html.home-snap .home-scroll-hint:not([data-first]) {
+    display: none;
+  }
+}
 
 /* 섹션이 화면에 들어오면(data-inview) 내용이 아래에서 떠오르듯 나타난다. 움직임 줄이기 설정이면 끈다. */
 @media (min-height: 480px) and (prefers-reduced-motion: no-preference) {

@@ -86,9 +86,9 @@ const ADVANCED_REQUIREMENTS = [
 
 /** 첫 화면 요약 — 아래 안내(학기별 지급 한도·중고급 이수 장학금)와 같은 금액. */
 const HERO_STATS = [
-  { value: "150만원", label: "참여학과 학기별 최대" },
-  { value: "100만원", label: "비참여학과 학기별 최대" },
-  { value: "150만원", label: "중고급 이수 별도 장학금" },
+  { value: "150만원", label: ["참여학과", "학기별 최대"] },
+  { value: "100만원", label: ["비참여학과", "학기별 최대"] },
+  { value: "150만원", label: ["중고급 이수", "별도 장학금"] },
 ];
 
 /**
@@ -161,7 +161,7 @@ function HomePage({
 
 export default function Home() {
   return (
-    <div>
+    <div className="break-keep">
       <HomeSectionPager sections={HOME_PAGES} />
 
       {/* HOME — 은은한 인디고 번짐 + 점 격자 배경 */}
@@ -208,8 +208,11 @@ export default function Home() {
           </Link>
           <dl className="home-reveal mx-auto mt-8 grid sm:mt-12 max-w-xl grid-cols-3 divide-x divide-border rounded-2xl border border-border/70 bg-white/80 py-4 backdrop-blur">
             {HERO_STATS.map((s) => (
-              <div key={s.label} className="px-2">
-                <dt className="text-[11px] font-semibold text-muted sm:text-xs">{s.label}</dt>
+              <div key={s.label.join(" ")} className="px-2">
+                <dt className="text-[11px] font-semibold leading-snug text-muted sm:text-xs">
+                  {/* 휴대폰에서는 두 줄로 나눠 단어 중간에서 끊기지 않게 */}
+                  <span className="block sm:inline">{s.label[0]}</span> <span className="block sm:inline">{s.label[1]}</span>
+                </dt>
                 <dd className="mt-1 text-lg font-extrabold tracking-tight text-foreground sm:text-2xl">{s.value}</dd>
               </div>
             ))}
@@ -397,9 +400,9 @@ export default function Home() {
             <tbody>
               {MILEAGE_SCORE_TABLE.map((row, i) => (
                 <tr key={i} className="border-b border-border/70 last:border-0">
-                  <td className="px-5 py-2.5 font-semibold text-muted">{row.group}</td>
+                  <td className="whitespace-nowrap px-5 py-2.5 font-semibold text-muted">{row.group}</td>
                   <td className="px-5 py-2.5">{row.label}</td>
-                  <td className="px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
+                  <td className="whitespace-nowrap px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
                 </tr>
               ))}
             </tbody>

@@ -70,7 +70,7 @@ export function HomeSectionPager({ sections }: { sections: HomePagerSection[] })
     <>
       <nav
         aria-label="홈 섹션 이동"
-        // 휴대폰·태블릿: 오른쪽 가장자리에 작은 점만. 넓은 화면(xl): 왼쪽에 이름과 함께.
+        // 태블릿: 오른쪽 가장자리에 작은 점만(휴대폰은 globals.css에서 숨김). 넓은 화면(xl): 왼쪽, 2xl부터 이름도.
         className="home-pager fixed right-2 top-1/2 z-30 hidden -translate-y-1/2 flex-col items-end gap-2.5 xl:left-5 xl:right-auto xl:items-start xl:gap-3"
       >
         {sections.map((s, i) => {
@@ -99,7 +99,8 @@ export function HomeSectionPager({ sections }: { sections: HomePagerSection[] })
               />
               <span
                 className={cn(
-                  "whitespace-nowrap text-[11px] font-bold tracking-wider transition-opacity max-xl:hidden",
+                  // 이름은 본문 옆 여백이 충분한 아주 넓은 화면(2xl)에서만 — 그보다 좁으면 본문과 겹친다.
+                  "whitespace-nowrap text-[11px] font-bold tracking-wider transition-opacity max-2xl:hidden",
                   on ? "opacity-100" : "opacity-0 group-hover:opacity-100",
                   dark ? "text-white" : on ? "text-primary" : "text-muted"
                 )}
@@ -115,6 +116,7 @@ export function HomeSectionPager({ sections }: { sections: HomePagerSection[] })
         type="button"
         aria-label={next ? `다음 섹션(${next.label})으로` : "아래로"}
         tabIndex={next && !atEnd ? 0 : -1}
+        data-first={activeIndex === 0 ? "" : undefined}
         onClick={() => next && go(next.id)}
         className={cn(
           "home-scroll-hint fixed bottom-3 left-1/2 z-30 hidden -translate-x-1/2 scale-90 flex-col items-center gap-1 transition-opacity duration-300 sm:bottom-6 sm:scale-100",
