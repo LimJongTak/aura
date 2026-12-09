@@ -154,7 +154,7 @@ function HomePage({
 }) {
   return (
     <section id={id} data-home-page className={cn("relative overflow-hidden px-4 sm:px-6", className)}>
-      <div className={cn("relative mx-auto max-w-6xl pb-16 pt-10 sm:py-24", innerClassName)}>{children}</div>
+      <div className={cn("relative mx-auto max-w-6xl pb-10 pt-10 sm:py-24", innerClassName)}>{children}</div>
     </section>
   );
 }
@@ -294,13 +294,13 @@ export default function Home() {
       <HomePage
         id="home-advanced"
         className="bg-[linear-gradient(135deg,#2a2690_0%,#3632b8_45%,#4b47e0_100%)]"
-        innerClassName="grid gap-6 lg:grid-cols-[1fr_1.35fr] lg:gap-8"
+        innerClassName="grid gap-4 sm:gap-6 lg:grid-cols-[1fr_1.35fr] lg:gap-8"
       >
         <div
           aria-hidden
           className="pointer-events-none absolute -right-40 -top-40 h-[420px] w-[420px] rounded-full bg-white/10 blur-3xl"
         />
-        <div className="relative flex flex-col gap-6">
+        <div className="relative flex flex-col gap-4 sm:gap-6">
           <SectionHeading
             dark
             no="03"
@@ -314,8 +314,8 @@ export default function Home() {
               <br />
               먼저 확인해보세요
             </p>
-            <p className="mt-2 text-sm text-white/70">이수 과목과 성적증명서를 보내면 사업단이 신청 전에 요건을 확인해드려요.</p>
-            <Link href="/apply-advanced/eligibility-check" className="mt-5 block">
+            <p className="mt-2 text-sm text-white/70 max-sm:hidden">이수 과목과 성적증명서를 보내면 사업단이 신청 전에 요건을 확인해드려요.</p>
+            <Link href="/apply-advanced/eligibility-check" className="mt-4 block sm:mt-5">
               <Button size="lg" variant="white" className="w-full">
                 요건 확인하기
               </Button>

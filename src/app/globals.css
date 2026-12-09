@@ -181,6 +181,8 @@ body {
   }
   html.home-snap [data-home-page] {
     scroll-snap-align: start;
+    /* 세게 튕겨도(플릭) 섹션을 건너뛰지 않고 한 칸씩 멈추게 한다. */
+    scroll-snap-stop: always;
     min-height: calc(100svh - var(--home-header-h, 64px));
     align-content: center;
   }
