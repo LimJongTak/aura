@@ -9,6 +9,7 @@ import {
   submitExternalApplication,
 } from "@/lib/firestore/externalApplications";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Input, Select } from "@/components/ui/Input";
 import { NonCurricularBadge, PhaseBadge } from "@/components/programs/shared";
 import { ProgramContent } from "@/components/programs/ProgramContent";
@@ -898,6 +899,7 @@ function ExternalApplyModal({
             신청하기
           </Button>
         </div>
+        <RecaptchaNotice />
       </form>
     </ModalShell>
   );

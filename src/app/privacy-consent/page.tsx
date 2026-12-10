@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, ShieldCheck, XCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { checkPrivacyConsent } from "@/lib/firestore/privacyConsents";
@@ -67,6 +68,7 @@ export default function PrivacyConsentCheckPage() {
             확인하기
           </Button>
         </form>
+        <RecaptchaNotice />
       </Card>
 
       {result?.kind === "found" && (

@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ClipboardList, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { ProgramTabs } from "@/components/programs/shared";
@@ -115,6 +116,7 @@ export default function ExternalLookupPage() {
               조회 비밀번호를 5번 틀리면 1시간 동안 조회가 제한돼요. 비밀번호를 잊으셨다면 사업단(061-750-5396)으로 문의해주세요.
             </p>
           </form>
+          <RecaptchaNotice />
         </Card>
       ) : (
         <div className="mt-6">

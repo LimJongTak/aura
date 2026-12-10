@@ -8,6 +8,7 @@ import { ArrowLeft, CheckCircle2, KeyRound, Mail, ShieldCheck } from "lucide-rea
 import { functions } from "@/lib/firebase/client";
 import { toLoginEmail } from "@/lib/auth/studentAuth";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import {
@@ -264,6 +265,7 @@ export default function ForgotPasswordPage() {
             </button>
           </form>
         )}
+        <RecaptchaNotice />
       </Card>
 
       <Link

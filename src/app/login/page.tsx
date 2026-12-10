@@ -10,6 +10,7 @@ import { auth, functions } from "@/lib/firebase/client";
 import { studentIdOf } from "@/lib/auth/studentAuth";
 import { loadStudent } from "@/lib/auth/useStudentSession";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 
@@ -109,6 +110,7 @@ export default function LoginPage() {
             로그인
           </Button>
         </form>
+        <RecaptchaNotice />
       </Card>
       <p className="mt-4 text-center text-xs text-muted">
         학생명단에 정보가 없으신가요?{" "}

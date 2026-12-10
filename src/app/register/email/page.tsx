@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import {
@@ -257,6 +258,7 @@ export default function EmailRegisterPage() {
             </button>
           </form>
         )}
+        <RecaptchaNotice />
       </Card>
     </div>
   );

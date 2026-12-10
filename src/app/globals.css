@@ -249,3 +249,10 @@ body {
     opacity: 1;
   }
 }
+
+/* reCAPTCHA 배지는 숨긴다: App Check(Enterprise)와 v3가 같은 라이브러리를 써서 배지가 하나만 그려지고, 캐시된 새로고침에서는
+   App Check 배지(숨은 상자 안)가 그 자리를 차지해 v3 배지가 들쭉날쭉했다. 대신 reCAPTCHA를 쓰는 폼마다
+   RecaptchaNotice 문구를 보여 준다(구글이 허용하는 방식). */
+.grecaptcha-badge {
+  visibility: hidden !important;
+}
