@@ -250,6 +250,36 @@ body {
   }
 }
 
+/* 홈 첫 화면 배경 단어(HomeHeroWords): 천천히 둥실 떠 있고, 끄는 동안에는 멈춘다. 움직임 줄이기 설정이면 끈다. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-word-float {
+    animation: home-word-float 7s ease-in-out infinite;
+  }
+  .home-word-float.home-word-dragging {
+    animation-play-state: paused;
+  }
+}
+@keyframes home-word-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+/* 본문은 배경 단어 위에 있지만 클릭을 통과시키고, 링크·버튼만 클릭을 받는다 — 글자 사이로 뒤의 단어를 잡을 수 있다.
+   휴대폰(터치)에서는 단어를 끌지 않으므로 본문 글자를 평소처럼 선택할 수 있게 둔다. */
+@media (hover: hover) and (pointer: fine) {
+  .home-hero-content {
+    pointer-events: none;
+  }
+  .home-hero-content a,
+  .home-hero-content button {
+    pointer-events: auto;
+  }
+}
+
 /* reCAPTCHA 배지는 숨긴다: App Check(Enterprise)와 v3가 같은 라이브러리를 써서 배지가 하나만 그려지고, 캐시된 새로고침에서는
    App Check 배지(숨은 상자 안)가 그 자리를 차지해 v3 배지가 들쭉날쭉했다. 대신 reCAPTCHA를 쓰는 폼마다
    RecaptchaNotice 문구를 보여 준다(구글이 허용하는 방식). */
