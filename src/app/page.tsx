@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { HomeHeroWords } from "@/components/home/HomeHeroWords";
 import { HomeSectionPager } from "@/components/home/HomeSectionPager";
-import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
+import { HomeScoreTable } from "@/components/home/HomeScoreTable";
 import { cn } from "@/lib/utils/cn";
 
 const AURA_LETTERS = [
@@ -393,24 +393,7 @@ export default function Home() {
       <HomePage id="home-table" className="bg-[linear-gradient(180deg,#eceefe_0%,#f5f7fb_100%)]" innerClassName="pb-12 sm:pb-16">
         <SectionHeading no="05" label="A.U.R.A TABLE" title="마일리지 점수표" desc="활동별로 부여되는 마일리지입니다." />
         <Card className="home-reveal home-reveal-late mt-8 overflow-x-auto p-0">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead>
-              <tr className="border-b border-border bg-surface text-muted">
-                <th className="px-5 py-3.5 font-semibold">구분</th>
-                <th className="px-5 py-3.5 font-semibold">세부 활동</th>
-                <th className="px-5 py-3.5 text-right font-semibold">마일리지</th>
-              </tr>
-            </thead>
-            <tbody>
-              {MILEAGE_SCORE_TABLE.map((row, i) => (
-                <tr key={i} className="border-b border-border/70 last:border-0">
-                  <td className="whitespace-nowrap px-5 py-2.5 font-semibold text-muted">{row.group}</td>
-                  <td className="px-5 py-2.5">{row.label}</td>
-                  <td className="whitespace-nowrap px-5 py-2.5 text-right font-bold text-foreground">{row.score}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <HomeScoreTable />
         </Card>
       </HomePage>
     </div>

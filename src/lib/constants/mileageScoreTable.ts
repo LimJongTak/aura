@@ -1,6 +1,7 @@
 import type { ActivityGroup } from "@/types/models";
 
-/** 마일리지 점수표 — 홈 화면 안내와 프로그램 작성 화면의 점수표 카드가 함께 쓴다. */
+/** 기본 마일리지 점수표 — 실제 점수표는 관리자 "마일리지 점수표"(activityStandards)에서 관리한다.
+ *  이 값은 Firestore에서 점수표를 불러오지 못했을 때만 대신 보여주는 예비값이다. */
 export const MILEAGE_SCORE_TABLE: { group: ActivityGroup; label: string; score: string }[] = [
   { group: "AI기반참여", label: "전공진입 (2학년 1학기)", score: "20점" },
   { group: "AI기반참여", label: "몰입형프로그램 참여", score: "50점" },

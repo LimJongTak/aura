@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ImagePlus, Paperclip, Plus, Table2, Trash2, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -14,6 +14,7 @@ import {
   type ProgramInput,
 } from "@/lib/firestore/programs";
 import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
+import { listActivityStandards, standardScoreLabel } from "@/lib/firestore/activityStandards";
 import { cn } from "@/lib/utils/cn";
 import { deleteProgramFile, PROGRAM_FILE_MAX_BYTES, uploadProgramFile } from "@/lib/storage/programFiles";
 import { ProgramContentEditor } from "@/components/admin/ProgramContentEditor";
@@ -97,6 +98,21 @@ export function ProgramForm({
   const [programType, setProgramType] = useState(initial?.programType ?? "교육프로그램");
   const [category, setCategory] = useState<ActivityGroup>(initial?.category ?? "AI기반참여");
   const [scoreTableOpen, setScoreTableOpen] = useState(false);
+  // 점수표 카드 — 관리자 "마일리지 점수표"(activityStandards)를 불러오고, 실패하면 기본 점수표로 대신한다.
+  const [scoreTable, setScoreTable] = useState<{ group: ActivityGroup; label: string; score: string }[]>(MILEAGE_SCORE_TABLE);
+  useEffect(() => {
+    let cancelled = false;
+    listActivityStandards()
+      .then((list) => {
+        if (!cancelled && list.length > 0) {
+          setScoreTable(list.map((s) => ({ group: s.category, label: s.activityName, score: standardScoreLabel(s) })));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [isNonCurricular, setIsNonCurricular] = useState(initial?.isNonCurricular ?? false);
   const [department, setDepartment] = useState(initial?.department ?? "AI인재양성부트캠프사업단");
   const [target, setTarget] = useState(initial?.target ?? "재학생");
@@ -380,7 +396,7 @@ export function ProgramForm({
                 >
                   <p className={cn("mb-2 text-sm font-bold", category === g ? "text-primary-dark" : "text-foreground")}>{g}</p>
                   <ul className="flex flex-col gap-1">
-                    {MILEAGE_SCORE_TABLE.filter((row) => row.group === g).map((row) => (
+                    {scoreTable.filter((row) => row.group === g).map((row) => (
                       <li key={row.label} className="flex justify-between gap-2 text-xs">
                         <span className="text-foreground/80">{row.label}</span>
                         <span className="shrink-0 font-semibold text-primary-dark">{row.score}</span>

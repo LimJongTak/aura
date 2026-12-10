@@ -58,13 +58,17 @@ export interface Semester {
   mileageApplyEnd: number | null;
 }
 
-/** 활동기준 시트 → activityStandards/{id} */
+/** 마일리지 점수표(활동기준) → activityStandards/{id}. 관리자 "마일리지 점수표" 화면에서 고친다. */
 export interface ActivityStandard {
   id: string;
   category: ActivityGroup;
   activityName: string;
   mileage: number;
   requiredDocs: string;
+  /** 같은 구분 안에서의 표시 순서 — 이 필드가 생기기 전 문서에는 없다(그때는 활동명 순). */
+  order?: number;
+  /** 홈 점수표에 점수 대신 보여줄 문구 (예: "최대 20점"). 비우면 "{mileage}점". */
+  scoreText?: string;
 }
 
 /** 신청내역(+일괄부여 병합) 시트 → mileageApplications/{id} */
