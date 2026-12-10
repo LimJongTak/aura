@@ -178,9 +178,9 @@ export default function Home() {
             background: "radial-gradient(closest-side, rgba(75,71,224,0.22), rgba(75,71,224,0.08) 55%, transparent)",
           }}
         />
-        {/* A·U·R·A·AURA·오라·사업단 — 마우스로 끌어 옮길 수 있는 배경 단어(새로고침하면 기본 위치) */}
+        {/* A·U·R·A — 마우스·터치로 끌어 옮길 수 있는 배경 글자(새로고침하면 기본 위치) */}
         <HomeHeroWords />
-        {/* 본문은 단어 위에 그리되, 글자 사이 빈 곳으로 뒤의 단어를 잡을 수 있게 링크·버튼만 클릭을 받는다(globals.css .home-hero-content). */}
+        {/* 본문은 단어 위에 그리되, 글자 사이 빈 곳으로 뒤의 글자를 잡을 수 있게 링크·버튼만 클릭을 받는다(globals.css .home-hero-content). */}
         <div className="home-hero-content relative z-10 mx-auto max-w-4xl px-4 pb-20 pt-16 text-center sm:px-6 sm:pb-28 sm:pt-24">
           <p className="home-reveal mx-auto inline-flex items-center gap-2 rounded-full border border-primary/20 bg-white/70 px-3.5 py-1.5 text-xs font-semibold text-primary backdrop-blur">
             국립순천대학교 AI인재양성부트캠프사업단

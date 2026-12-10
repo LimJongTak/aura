@@ -1,101 +1,35 @@
 "use client";
 
-import { useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { cn } from "@/lib/utils/cn";
 
 /**
- * 홈 첫 화면 배경의 장식 단어 7개(A·U·R·A·AURA·오라·AI인재양성부트캠프사업단).
+ * 홈 첫 화면 배경의 장식 글자 A·U·R·A.
  * - 처음(새로고침 포함)에는 아래 기본 위치에 놓인다 — 위치는 저장하지 않는다.
- * - 마우스로 잡아 끌면 홈 첫 화면 안에서만 움직인다(가장자리에서 멈춘다). 잡은 단어는 맨 앞으로 온다.
- * - 본문 글자·버튼 뒤에 깔리는 배경이다. 본문 영역은 pointer-events를 꺼 두어 글자 사이 빈 곳으로도 단어를 잡을 수 있다.
- * - 휴대폰 터치로는 끌지 않는다(끌기가 페이지 스크롤을 막지 않게). 장식이라 스크린리더에서는 숨긴다.
- * 위치는 단어 "가운데"를 기준으로 화면 너비·높이의 %로 둬서 창 크기가 바뀌어도 배치 비율이 유지된다.
+ * - 마우스나 손가락으로 잡아 끌면 홈 첫 화면 안에서만 움직인다(가장자리에서 멈춘다). 잡은 글자는 맨 앞으로 온다.
+ * - 본문 글자·버튼 뒤에 깔리는 배경이다. 본문 영역은 pointer-events를 꺼 두어 글자 사이 빈 곳으로도 글자를 잡을 수 있다.
+ * - 글자 위에서 시작한 터치는 끌기로 쓰고(touch-action: none), 그 밖의 곳에서는 평소처럼 스크롤된다.
+ * 위치는 글자 "가운데"를 기준으로 화면 너비·높이의 %로 둬서 창 크기가 바뀌어도 배치 비율이 유지된다.
  */
 type Word = {
   id: string;
   text: string;
-  /** 기본 위치(단어 가운데) — 홈 첫 화면 너비·높이의 % */
+  /** 기본 위치(글자 가운데) — 홈 첫 화면 너비·높이의 % */
   x: number;
   y: number;
   rotate: number;
-  className: string;
-  style?: CSSProperties;
-  /** 둥실 떠 있는 움직임의 시작 지연(초) — 단어마다 엇갈리게 */
+  /** 그라데이션 방향(도) */
+  angle: number;
+  size: string;
+  /** 둥실 떠 있는 움직임의 시작 지연(초) — 글자마다 엇갈리게 */
   delay: number;
 };
 
-const OUTLINE = "1.5px rgba(75, 71, 224, 0.28)";
-
 const WORDS: Word[] = [
-  {
-    id: "a1",
-    text: "A",
-    x: 12,
-    y: 27,
-    rotate: -9,
-    delay: 0,
-    className:
-      "text-[clamp(6rem,15vw,13rem)] font-black leading-none text-transparent bg-clip-text bg-[linear-gradient(160deg,rgba(75,71,224,0.30),rgba(75,71,224,0.06))]",
-  },
-  {
-    id: "u",
-    text: "U",
-    x: 21,
-    y: 75,
-    rotate: 7,
-    delay: 1.2,
-    className: "text-[clamp(5rem,12vw,10rem)] font-black leading-none text-transparent",
-    style: { WebkitTextStroke: OUTLINE },
-  },
-  {
-    id: "r",
-    text: "R",
-    x: 85,
-    y: 24,
-    rotate: 8,
-    delay: 0.6,
-    className: "text-[clamp(5.5rem,13vw,11rem)] font-black leading-none text-transparent",
-    style: { WebkitTextStroke: OUTLINE },
-  },
-  {
-    id: "a2",
-    text: "A",
-    x: 87,
-    y: 74,
-    rotate: -6,
-    delay: 1.8,
-    className:
-      "text-[clamp(6rem,14vw,12rem)] font-black leading-none text-transparent bg-clip-text bg-[linear-gradient(200deg,rgba(75,71,224,0.28),rgba(75,71,224,0.05))]",
-  },
-  {
-    id: "aura",
-    text: "AURA",
-    x: 50,
-    y: 87,
-    rotate: 0,
-    delay: 2.4,
-    className: "text-[clamp(3.5rem,11vw,9.5rem)] font-black leading-none tracking-[0.18em] text-transparent",
-    style: { WebkitTextStroke: "1.5px rgba(75, 71, 224, 0.16)" },
-  },
-  {
-    id: "ora",
-    text: "오라",
-    x: 11,
-    y: 52,
-    rotate: -4,
-    delay: 0.9,
-    className: "text-[clamp(2.5rem,6vw,5rem)] font-extrabold leading-none text-primary/[0.13]",
-  },
-  {
-    id: "bootcamp",
-    text: "AI인재양성부트캠프사업단",
-    x: 92,
-    y: 49,
-    rotate: 0,
-    delay: 1.5,
-    className:
-      "text-[clamp(0.8rem,1.1vw,1rem)] font-bold leading-none tracking-[0.35em] text-primary/[0.32] [writing-mode:vertical-rl]",
-  },
+  { id: "a1", text: "A", x: 12, y: 27, rotate: -9, angle: 160, size: "text-[clamp(5rem,15vw,13rem)]", delay: 0 },
+  { id: "u", text: "U", x: 20, y: 75, rotate: 7, angle: 200, size: "text-[clamp(4.5rem,12vw,10rem)]", delay: 1.2 },
+  { id: "r", text: "R", x: 85, y: 24, rotate: 8, angle: 150, size: "text-[clamp(4.5rem,13vw,11rem)]", delay: 0.6 },
+  { id: "a2", text: "A", x: 87, y: 74, rotate: -6, angle: 210, size: "text-[clamp(5rem,14vw,12rem)]", delay: 1.8 },
 ];
 
 type Pos = { x: number; y: number };
@@ -105,19 +39,25 @@ export function HomeHeroWords() {
   const [pos, setPos] = useState<Record<string, Pos>>(() =>
     Object.fromEntries(WORDS.map((w) => [w.id, { x: w.x, y: w.y }]))
   );
-  // 뒤에 있을수록 먼저 — 잡은 단어를 맨 뒤(=맨 앞에 그려짐)로 옮긴다.
+  // 뒤에 있을수록 먼저 — 잡은 글자를 맨 뒤(=맨 앞에 그려짐)로 옮긴다.
   const [order, setOrder] = useState<string[]>(() => WORDS.map((w) => w.id));
   const [dragging, setDragging] = useState<string | null>(null);
-  const drag = useRef<{ id: string; offX: number; offY: number; w: number; h: number } | null>(null);
+  const drag = useRef<{ id: string; pointerId: number; offX: number; offY: number; w: number; h: number } | null>(null);
 
   function onPointerDown(e: ReactPointerEvent<HTMLDivElement>, id: string) {
-    if (e.pointerType === "touch" || e.button !== 0) return;
+    if (drag.current) return; // 두 번째 손가락은 무시
+    if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault(); // 글자 선택·이미지 끌기 방지
     const el = e.currentTarget;
-    el.setPointerCapture(e.pointerId);
+    try {
+      el.setPointerCapture(e.pointerId); // 손가락이 글자 밖으로 빨리 나가도 계속 따라오게
+    } catch {
+      // 이미 끝난 포인터 등 — 캡처 없이도 글자 위에서는 끌린다.
+    }
     const r = el.getBoundingClientRect();
     drag.current = {
       id,
+      pointerId: e.pointerId,
       offX: e.clientX - (r.left + r.width / 2),
       offY: e.clientY - (r.top + r.height / 2),
       w: r.width,
@@ -130,9 +70,9 @@ export function HomeHeroWords() {
   function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
     const d = drag.current;
     const layer = layerRef.current;
-    if (!d || !layer) return;
+    if (!d || !layer || e.pointerId !== d.pointerId) return;
     const L = layer.getBoundingClientRect();
-    // 단어가 홈 첫 화면 밖으로 나가지 않게 가운데 좌표를 가둔다(단어가 화면보다 크면 가운데에 둔다).
+    // 글자가 홈 첫 화면 밖으로 나가지 않게 가운데 좌표를 가둔다(글자가 화면보다 크면 가운데에 둔다).
     const clamp = (v: number, half: number, size: number) =>
       half * 2 >= size ? size / 2 : Math.min(Math.max(v, half), size - half);
     const cx = clamp(e.clientX - d.offX - L.left, d.w / 2, L.width);
@@ -141,7 +81,8 @@ export function HomeHeroWords() {
   }
 
   function endDrag(e: ReactPointerEvent<HTMLDivElement>) {
-    if (!drag.current) return;
+    const d = drag.current;
+    if (!d || e.pointerId !== d.pointerId) return;
     if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
     drag.current = null;
     setDragging(null);
@@ -159,11 +100,7 @@ export function HomeHeroWords() {
             onPointerMove={onPointerMove}
             onPointerUp={endDrag}
             onPointerCancel={endDrag}
-            className={cn(
-              "absolute whitespace-nowrap",
-              "md:cursor-grab",
-              active && "md:cursor-grabbing"
-            )}
+            className={cn("absolute touch-none whitespace-nowrap", active ? "cursor-grabbing" : "cursor-grab")}
             style={{
               left: `${p.x}%`,
               top: `${p.y}%`,
@@ -178,11 +115,14 @@ export function HomeHeroWords() {
               >
                 <span
                   className={cn(
-                    "block transition-[filter,opacity] duration-300 hover:opacity-100 hover:[filter:drop-shadow(0_6px_18px_rgba(75,71,224,0.25))]",
-                    active ? "opacity-100 [filter:drop-shadow(0_10px_24px_rgba(75,71,224,0.35))]" : "opacity-90",
-                    w.className
+                    "block bg-clip-text font-black leading-none text-transparent transition-[filter] duration-300",
+                    "hover:[filter:drop-shadow(0_6px_18px_rgba(75,71,224,0.3))]",
+                    active && "[filter:drop-shadow(0_10px_24px_rgba(75,71,224,0.4))]",
+                    w.size
                   )}
-                  style={w.style}
+                  style={{
+                    backgroundImage: `linear-gradient(${w.angle}deg, rgba(75, 71, 224, 0.62), rgba(75, 71, 224, 0.26))`,
+                  }}
                 >
                   {w.text}
                 </span>
