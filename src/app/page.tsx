@@ -17,6 +17,7 @@ import { Card } from "@/components/ui/Card";
 import { HomeHeroWords } from "@/components/home/HomeHeroWords";
 import { HomeSectionPager } from "@/components/home/HomeSectionPager";
 import { HomeScoreTable } from "@/components/home/HomeScoreTable";
+import { HomeMascot } from "@/components/home/Mascot3D";
 import { cn } from "@/lib/utils/cn";
 
 const AURA_LETTERS = [
@@ -226,6 +227,7 @@ export default function Home() {
 
       {/* 01 A.U.R.A란? — 흰 배경 */}
       <HomePage id="home-about" className="bg-white">
+        <HomeMascot id="coreni" delay={0.3} className="absolute right-[4%] top-14 hidden w-28 lg:block xl:w-32" />
         <SectionHeading
           no="01"
           label="ABOUT"
@@ -260,6 +262,7 @@ export default function Home() {
 
       {/* 02 이용 방법 — 연한 인디고 그라데이션 */}
       <HomePage id="home-howto" className="bg-[linear-gradient(180deg,#eceefe_0%,#dfe3fc_100%)]">
+        <HomeMascot id="physical" delay={1.1} className="absolute right-[4%] top-12 hidden w-32 lg:block xl:w-36" />
         <SectionHeading
           no="02"
           label="HOW TO"
@@ -356,6 +359,7 @@ export default function Home() {
             <ArrowRight size={22} className="text-primary transition group-hover:translate-x-1 group-hover:text-white" />
           </Link>
         </Card>
+        <HomeMascot id="volty" delay={0.7} className="absolute right-[6%] top-0 z-10 hidden w-32 lg:block" />
       </HomePage>
 
       {/* 04 신청 시 꼭 확인하세요 — 흰 배경 */}
@@ -368,6 +372,7 @@ export default function Home() {
           <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted sm:text-base">
             반려나 지급 누락이 없도록, 신청하기 전에 아래 {NOTICES.length}가지를 확인해주세요.
           </p>
+          <HomeMascot id="coreni" delay={1.6} className="mt-10 hidden w-32 lg:block" />
         </div>
         <div className="home-reveal home-reveal-late flex flex-col gap-2 sm:gap-3">
           {NOTICES.map((n, i) => (
@@ -391,6 +396,7 @@ export default function Home() {
 
       {/* 05 점수표 — 연한 인디고 → 기본 배경, 표는 처음 모양 그대로 */}
       <HomePage id="home-table" className="bg-[linear-gradient(180deg,#eceefe_0%,#f5f7fb_100%)]" innerClassName="pb-12 sm:pb-16">
+        <HomeMascot id="physical" delay={0.9} className="absolute right-[4%] top-10 hidden w-28 lg:block xl:w-32" />
         <SectionHeading no="05" label="A.U.R.A TABLE" title="마일리지 점수표" desc="활동별로 부여되는 마일리지입니다." />
         <Card className="home-reveal home-reveal-late mt-8 overflow-x-auto p-0">
           <HomeScoreTable />
