@@ -382,6 +382,73 @@ export async function listMyProgramApplications(studentId: string): Promise<Prog
   return snap.docs.map((d) => applicationFromSnap(d.id, d.data())).sort((a, b) => b.appliedAt - a.appliedAt);
 }
 
+/** 학생용 — 공개된 비교과 인정 프로그램(이수요건 확인의 "참여 예정" 선택지). */
+export async function listPublishedNonCurricularPrograms(): Promise<Program[]> {
+  const snap = await getDocs(
+    query(programsRef(), where("isPublished", "==", true), where("isNonCurricular", "==", true))
+  );
+  return sortPrograms(snap.docs.map((d) => programFromSnap(d.id, d.data())));
+}
+
+// ─── 관리자: 비교과 참여 이력 ────────────────────────────────────────────────
+
+/** 비교과 인정 프로그램에 참여해 지급완료까지 처리된 기록 한 건. */
+export interface NonCurricularParticipation {
+  applicationId: string;
+  studentId: string;
+  studentName: string;
+  department: string;
+  programId: string;
+  programTitle: string;
+  sessionRound: number;
+  multiSession: boolean;
+  /** 회차 진행 종료일(참여 시점) */
+  runEnd: number;
+  /** 지급완료 처리 시각 */
+  processedAt?: number;
+}
+
+/** 비교과 인정 프로그램(isNonCurricular)의 지급완료 신청만 모은다 — 관리자 비교과 참여자 명단과
+ *  대시보드 이수요건 확인의 "비교과 참여 인정" 표시가 같이 쓴다. 신청·확정·반려·미지급은 인정하지 않는다. */
+export async function listNonCurricularParticipations(): Promise<NonCurricularParticipation[]> {
+  const [programSnap, appSnap] = await Promise.all([
+    getDocs(query(programsRef(), where("isNonCurricular", "==", true))),
+    getDocs(query(applicationsRef(), where("status", "==", "지급완료"))),
+  ]);
+  const programs = new Map(programSnap.docs.map((d) => [d.id, programFromSnap(d.id, d.data())]));
+  const out: NonCurricularParticipation[] = [];
+  for (const d of appSnap.docs) {
+    const a = applicationFromSnap(d.id, d.data());
+    const p = programs.get(a.programId);
+    if (!p) continue;
+    const session = p.sessions.find((s) => s.id === a.sessionId);
+    out.push({
+      applicationId: a.id,
+      studentId: a.studentId,
+      studentName: a.studentName,
+      department: a.department,
+      programId: p.id,
+      programTitle: p.title,
+      sessionRound: a.sessionRound,
+      multiSession: p.sessions.length > 1,
+      runEnd: session?.runEnd ?? 0,
+      processedAt: a.processedAt,
+    });
+  }
+  return out.sort((x, y) => y.runEnd - x.runEnd);
+}
+
+/** 학번 → 그 학생의 비교과 참여 기록(최근 참여 순). */
+export function groupParticipationsByStudent(list: NonCurricularParticipation[]): Map<string, NonCurricularParticipation[]> {
+  const map = new Map<string, NonCurricularParticipation[]>();
+  for (const p of list) {
+    const arr = map.get(p.studentId) ?? [];
+    arr.push(p);
+    map.set(p.studentId, arr);
+  }
+  return map;
+}
+
 // ─── 관리자: 신청자 관리 ──────────────────────────────────────────────────────
 
 export async function listApplicationsForProgram(programId: string): Promise<ProgramApplication[]> {

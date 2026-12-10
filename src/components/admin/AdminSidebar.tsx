@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { signOut } from "firebase/auth";
 import {
   Award,
+  BadgeCheck,
   BarChart3,
   Bell,
   BookOpen,
@@ -74,7 +75,10 @@ const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: "프로그램",
-    items: [{ href: "/admin/programs", label: "프로그램 관리", icon: CalendarCheck, badge: "programs" }],
+    items: [
+      { href: "/admin/programs", label: "프로그램 관리", icon: CalendarCheck, badge: "programs" },
+      { href: "/admin/non-curricular", label: "비교과 참여자", icon: BadgeCheck },
+    ],
   },
   {
     label: "중고급 이수",

@@ -45,6 +45,16 @@ import {
   updateEligibilityNote,
 } from "@/lib/firestore/eligibilityChecks";
 import { listSemesters } from "@/lib/firestore/semesters";
+import {
+  groupParticipationsByStudent,
+  listNonCurricularParticipations,
+  type NonCurricularParticipation,
+} from "@/lib/firestore/programs";
+import {
+  NonCurricularBadge,
+  NonCurricularEvidence,
+  NonCurricularPickStatus,
+} from "@/components/admin/NonCurricularEvidence";
 import { ExternalUrlNotice } from "@/components/admin/ExternalUrlNotice";
 import type {
   AdvancedApplication,
@@ -244,6 +254,8 @@ export default function AdminPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("mileage");
   const [loadError, setLoadError] = useState<string | null>(null);
+  // 학번 → 비교과 인정 프로그램 지급완료 이력 (관리자 화면에서만 "비교과 참여 인정" 표시). 못 불러오면 null로 두고 표시하지 않는다.
+  const [nonCurricular, setNonCurricular] = useState<Map<string, NonCurricularParticipation[]> | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -294,6 +306,12 @@ export default function AdminPage() {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    listNonCurricularParticipations()
+      .then((list) => setNonCurricular(groupParticipationsByStudent(list)))
+      .catch(() => setNonCurricular(null));
+  }, []);
 
   // 학번+구분+활동명+학기가 같은 신청을 한 그룹으로 묶어 중복 신청 여부를 판단한다.
   const duplicateGroups = useMemo(() => {
@@ -559,6 +577,7 @@ export default function AdminPage() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <Badge tone="muted">{a.targetSemester}</Badge>
                         <Badge tone="muted">{a.level}</Badge>
+                        <NonCurricularBadge participations={nonCurricular?.get(a.studentId)} />
                         {a.transcriptFileUrl ? (
                           <StorageFileLink
                             href={a.transcriptFileUrl}
@@ -651,6 +670,13 @@ export default function AdminPage() {
                         <>
                           {a.nonCurricularProgram}
                           <span className="block text-xs text-muted">{a.nonCurricularYearMonth}</span>
+                          <NonCurricularPickStatus
+                            applicationId={a.nonCurricularApplicationId}
+                            programId={a.nonCurricularProgramId}
+                            participations={nonCurricular?.get(a.studentId)}
+                            loaded={nonCurricular !== null}
+                          />
+                          <NonCurricularEvidence participations={nonCurricular?.get(a.studentId)} loaded={nonCurricular !== null} />
                         </>
                       }
                     />
@@ -691,6 +717,7 @@ export default function AdminPage() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                         <Badge tone="muted">{e.targetSemester}</Badge>
                         <Badge tone="muted">{e.level}</Badge>
+                        <NonCurricularBadge participations={nonCurricular?.get(e.studentId)} />
                         {e.transcriptFileUrl ? (
                           <StorageFileLink
                             href={e.transcriptFileUrl}
@@ -776,6 +803,14 @@ export default function AdminPage() {
                           <span className="block text-xs text-muted">
                             {e.nonCurricularPlanned ? "참여 예정" : e.nonCurricularYearMonth}
                           </span>
+                          <NonCurricularPickStatus
+                            applicationId={e.nonCurricularApplicationId}
+                            programId={e.nonCurricularProgramId}
+                            planned={e.nonCurricularPlanned}
+                            participations={nonCurricular?.get(e.studentId)}
+                            loaded={nonCurricular !== null}
+                          />
+                          <NonCurricularEvidence participations={nonCurricular?.get(e.studentId)} loaded={nonCurricular !== null} />
                         </>
                       }
                       status={criteria.nonCurricular}

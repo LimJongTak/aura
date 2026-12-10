@@ -214,6 +214,11 @@ export interface AdvancedApplication {
   nonCurricularProgram: string;
   /** 비교과 참여 연월, 예: "2026-07" */
   nonCurricularYearMonth: string;
+  /** 고른 비교과 참여 기록(programApplications 문서 ID) — 본인의 지급완료 기록이어야 규칙을 통과한다.
+   *  이 필드가 생기기 전(직접 입력하던 시절) 신청에는 없다. 참여 예정이면 "". */
+  nonCurricularApplicationId?: string;
+  /** 고른 비교과 인정 프로그램 ID (programs 문서) */
+  nonCurricularProgramId?: string;
   /** 성적증명서(PDF) 첨부 다운로드 URL — 필수 */
   transcriptFileUrl: string;
   status: ApplicationStatus;
@@ -270,6 +275,11 @@ export interface EligibilityCheck {
   /** 비교과 프로그램 참여 연월 — nonCurricularPlanned가 false(이미 참여)일 때만
    *  필수로 채워지고, true(참여 예정)일 때는 빈 문자열이다. */
   nonCurricularYearMonth: string;
+  /** 고른 비교과 참여 기록(programApplications 문서 ID) — 본인의 지급완료 기록이어야 규칙을 통과한다.
+   *  이 필드가 생기기 전(직접 입력하던 시절) 신청에는 없다. 참여 예정이면 "". */
+  nonCurricularApplicationId?: string;
+  /** 고른 비교과 인정 프로그램 ID (programs 문서) */
+  nonCurricularProgramId?: string;
   /** 성적증명서(PDF) 첨부 다운로드 URL — 필수. "신청하러가기"로 실제 중고급
    *  이수 신청으로 넘어갈 때 재업로드 없이 그대로 재사용된다. */
   transcriptFileUrl: string;

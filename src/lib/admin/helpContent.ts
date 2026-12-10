@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import {
+  BadgeCheck,
   BarChart3,
   Bell,
   BookOpen,
@@ -165,6 +166,19 @@ export const HELP_TOPICS: HelpTopic[] = [
       "종료 후 지급 요건(출석·과제 등)을 충족한 학생을 체크해 \"마일리지 지급\"을 누르면 회차에 설정한 마일리지가 선택한 학기로 바로 승인 지급됩니다. 지급 사유(활동명)는 프로그램명으로 기록됩니다. 이미 지급된 학생에게는 중복 지급되지 않습니다.",
       "중도이탈자 등 요건을 채우지 못한 학생은 체크 후 \"미지급 처리\"를 누르고 사유를 입력하세요. 사유는 학생 마이페이지와 신청내역에 표시됩니다.",
       "\"학생에게 공개\"를 끄면 작성 중인 글을 관리자만 볼 수 있게 숨겨둘 수 있습니다.",
+    ],
+  },
+  {
+    id: "non-curricular",
+    title: "비교과 참여자",
+    icon: BadgeCheck,
+    group: "프로그램",
+    summary: "비교과 인정 프로그램에 참여해 지급완료까지 처리된 학생 명단을 보고 엑셀로 받습니다.",
+    steps: [
+      "프로그램 관리에서 \"비교과 프로그램으로 인정\"이 체크된 프로그램만 모읍니다. 신청자 관리에서 \"지급완료\" 처리된 학생만 참여로 인정하고, 신청·확정·반려·미지급은 빠집니다.",
+      "이름·학번으로 검색하거나, 프로그램을 골라 그 프로그램 참여자만 볼 수 있습니다. 학번을 누르면 학생 상세로, 프로그램명을 누르면 해당 프로그램의 신청자 관리로 갑니다.",
+      "\"엑셀 다운로드\"는 지금 화면에 보이는 학생을 \"학생별\"(한 명당 한 줄)과 \"참여 기록\"(참여 한 건당 한 줄) 두 시트로 내려받습니다.",
+      "대시보드의 이수요건 확인·중고급 이수 신청 카드에도 같은 기준으로 \"비교과 참여 인정\" 배지와 참여한 프로그램 목록이 붙습니다(관리자 화면에만 보이고 학생에게는 보이지 않습니다). 학생이 적은 비교과 프로그램명과 대조해 판정하세요.",
     ],
   },
   {
@@ -366,6 +380,7 @@ const TOPIC_PATHS: [path: string, topicId: string][] = [
   ["/admin/score-table", "score-table"],
   ["/admin/payments", "payments"],
   ["/admin/programs", "programs"],
+  ["/admin/non-curricular", "non-curricular"],
   ["/admin/advanced-tracks", "advanced-tracks"],
   ["/admin/certificates", "certificates"],
   ["/admin/semesters", "semesters"],

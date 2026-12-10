@@ -88,6 +88,27 @@ service cloud.firestore {
       return key in scores && scores[key] == data.mileage;
     }
 
+    // 비교과 인정 = 비교과 인정 프로그램(isNonCurricular)에 신청해 확정을 거쳐 마일리지 지급완료까지 받은 기록.
+    // 중고급 이수 신청·이수요건 확인("이미 참여함")은 비교과를 직접 입력하지 않고 본인의 그런 기록을 골라야 한다.
+    function completedNonCurricular(data) {
+      let app = get(/databases/$(database)/documents/programApplications/$(data.nonCurricularApplicationId)).data;
+      return data.nonCurricularApplicationId is string && data.nonCurricularApplicationId.size() > 0 &&
+        data.nonCurricularProgramId is string && data.nonCurricularProgramId.size() > 0 &&
+        app.studentId == data.studentId &&
+        app.status == "지급완료" &&
+        app.programId == data.nonCurricularProgramId &&
+        get(/databases/$(database)/documents/programs/$(data.nonCurricularProgramId)).data.get("isNonCurricular", false) == true;
+    }
+
+    // 이수요건 확인 "참여 예정": 공개된 비교과 인정 프로그램 중에서 고른다.
+    function plannedNonCurricular(data) {
+      let program = get(/databases/$(database)/documents/programs/$(data.nonCurricularProgramId)).data;
+      return data.nonCurricularApplicationId == "" &&
+        data.nonCurricularProgramId is string && data.nonCurricularProgramId.size() > 0 &&
+        program.get("isNonCurricular", false) == true &&
+        program.get("isPublished", false) == true;
+    }
+
     // 현재 학기 및 마일리지 신청 기간의 단일 진실 공급원. semesters 컬렉션에서
     // 관리자가 "현재 학기"로 지정할 때마다 이 문서도 함께 갱신된다 — 마일리지
     // 신청 마감을 클라이언트가 보낸 값이 아니라 항상 서버에 저장된 이 값으로
@@ -430,10 +451,12 @@ service cloud.firestore {
         request.resource.data.immersive is map &&
         request.resource.data.nonCurricularProgram is string &&
         request.resource.data.nonCurricularYearMonth is string &&
+        completedNonCurricular(request.resource.data) &&
         // 신청 화면이 쓰는 필드만 허용 — note·processedAt 같은 관리자 처리 필드를 미리 채울 수 없다.
         request.resource.data.keys().hasOnly([
           "studentId", "studentName", "department", "targetSemester", "level", "subjects", "immersive",
-          "nonCurricularProgram", "nonCurricularYearMonth", "transcriptFileUrl", "status", "appliedAt"
+          "nonCurricularProgram", "nonCurricularYearMonth", "nonCurricularApplicationId", "nonCurricularProgramId",
+          "transcriptFileUrl", "status", "appliedAt"
         ]) &&
         isOwnStorageUrl(request.resource.data.transcriptFileUrl, "evidence", request.resource.data.studentId);
 
@@ -469,9 +492,13 @@ service cloud.firestore {
         request.resource.data.nonCurricularPlanned is bool &&
         request.resource.data.nonCurricularProgram is string &&
         request.resource.data.nonCurricularYearMonth is string &&
+        (request.resource.data.nonCurricularPlanned
+          ? plannedNonCurricular(request.resource.data)
+          : completedNonCurricular(request.resource.data)) &&
         request.resource.data.keys().hasOnly([
           "studentId", "studentName", "department", "targetSemester", "level", "subjects", "immersive",
-          "nonCurricularPlanned", "nonCurricularProgram", "nonCurricularYearMonth", "transcriptFileUrl",
+          "nonCurricularPlanned", "nonCurricularProgram", "nonCurricularYearMonth",
+          "nonCurricularApplicationId", "nonCurricularProgramId", "transcriptFileUrl",
           "criteria", "status", "appliedAt"
         ]) &&
         isOwnStorageUrl(request.resource.data.transcriptFileUrl, "evidence", request.resource.data.studentId) &&

@@ -6,15 +6,17 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input, Select } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Input";
 import { RequireStudentLogin } from "@/components/auth/RequireStudentLogin";
-import { CompletedNonCurricularSelect } from "@/components/advanced/CompletedNonCurricularSelect";
 import {
-  Chip,
+  EMPTY_NON_CURRICULAR_PICK,
+  NonCurricularPicker,
+  type NonCurricularPick,
+} from "@/components/advanced/CompletedNonCurricularSelect";
+import {
   DEFAULT_IMMERSIVE_SUBJECTS,
   InfoCard,
   LEVEL_PROGRAM,
-  NON_CURRICULAR_EXAMPLES,
   PROGRAM_GUIDE,
   SubjectRow,
   emptySubject,
@@ -78,8 +80,8 @@ function AdvancedForm({ student, isPreview }: { student: Student; isPreview: boo
   const [subject1, setSubject1] = useState<CompletedSubjectEntry>(emptySubject(LEVEL_PROGRAM["중급"]));
   const [subject2, setSubject2] = useState<CompletedSubjectEntry>(emptySubject(LEVEL_PROGRAM["중급"]));
   const [immersive, setImmersive] = useState<CompletedSubjectEntry>(emptySubject("AI-Bridge Professional"));
-  const [nonCurricularProgram, setNonCurricularProgram] = useState("");
-  const [nonCurricularYearMonth, setNonCurricularYearMonth] = useState("");
+  // 비교과는 직접 입력하지 않고, 본인이 지급완료까지 받은 비교과 인정 프로그램 중에서만 고른다.
+  const [nonCurricular, setNonCurricular] = useState<NonCurricularPick>(EMPTY_NON_CURRICULAR_PICK);
   const [transcriptFile, setTranscriptFile] = useState<File | null>(null);
   const [transcriptFileError, setTranscriptFileError] = useState<string | null>(null);
   const [prefillTranscriptUrl, setPrefillTranscriptUrl] = useState<string | null>(null);
@@ -206,11 +208,13 @@ function AdvancedForm({ student, isPreview }: { student: Student; isPreview: boo
       !targetSemester ||
       !isSubjectFilled(subject1) ||
       !isSubjectFilled(subject2) ||
-      !isSubjectFilled(immersive) ||
-      !nonCurricularProgram.trim() ||
-      !nonCurricularYearMonth
+      !isSubjectFilled(immersive)
     ) {
       setSubmitError("모든 항목을 입력해주세요.");
+      return;
+    }
+    if (!nonCurricular.applicationId) {
+      setSubmitError("이수한 비교과 프로그램을 선택해주세요. 비교과 인정을 받은 프로그램이 없으면 신청할 수 없어요.");
       return;
     }
     if (!hasRecentSubject) {
@@ -238,8 +242,10 @@ function AdvancedForm({ student, isPreview }: { student: Student; isPreview: boo
         level,
         subjects: [subject1, subject2],
         immersive,
-        nonCurricularProgram,
-        nonCurricularYearMonth,
+        nonCurricularProgram: nonCurricular.programName,
+        nonCurricularYearMonth: nonCurricular.yearMonth,
+        nonCurricularApplicationId: nonCurricular.applicationId,
+        nonCurricularProgramId: nonCurricular.programId,
         transcriptFileUrl,
       });
       setSubmitted(true);
@@ -297,13 +303,15 @@ function AdvancedForm({ student, isPreview }: { student: Student; isPreview: boo
             ))}
           </ul>
         </InfoCard>
-        <InfoCard title="비교과 프로그램 예시가 궁금해요">
-          <p className="mb-2">아래처럼 사업단이 주관하는 비교과 프로그램에 1회 이상 참여하면 됩니다. 클릭하면 참여 프로그램명 칸에 바로 채워집니다.</p>
-          <div className="flex flex-wrap gap-1.5">
-            {NON_CURRICULAR_EXAMPLES.map((name) => (
-              <Chip key={name} label={name} onClick={() => setNonCurricularProgram(name)} />
-            ))}
-          </div>
+        <InfoCard title="비교과 프로그램은 어떻게 인정되나요?">
+          <p>
+            비교과는 <b className="text-foreground">프로그램 게시판에서 &ldquo;비교과 인정&rdquo; 표시가 붙은 프로그램</b>에 신청해
+            확정되고 <b className="text-foreground">마일리지 지급까지 받아야</b> 인정돼요. 반려되거나 미지급된 참여는 인정되지
+            않아요. 중고급 이수 신청은 비교과 인정을 받은 프로그램이 있어야 할 수 있어요.
+          </p>
+          <Link href="/programs" className="mt-2 inline-block text-sm font-bold text-primary underline">
+            프로그램 게시판에서 비교과 인정 프로그램 보기
+          </Link>
         </InfoCard>
         <InfoCard title="2026학년도 이수 학기 규칙이 궁금해요" defaultOpen>
           <p>
@@ -442,27 +450,12 @@ function AdvancedForm({ student, isPreview }: { student: Student; isPreview: boo
 
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-muted">비교과 참여 (1회)</label>
-            <CompletedNonCurricularSelect
+            <NonCurricularPicker
               studentId={student.studentId}
-              programName={nonCurricularProgram}
-              yearMonth={nonCurricularYearMonth}
-              onPick={(name, ym) => {
-                setNonCurricularProgram(name);
-                setNonCurricularYearMonth(ym);
-              }}
+              mode="completed"
+              value={nonCurricular}
+              onChange={setNonCurricular}
             />
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Input
-                value={nonCurricularProgram}
-                onChange={(e) => setNonCurricularProgram(e.target.value)}
-                placeholder="참여 프로그램명"
-              />
-              <Input
-                type="month"
-                value={nonCurricularYearMonth}
-                onChange={(e) => setNonCurricularYearMonth(e.target.value)}
-              />
-            </div>
           </div>
 
           <p className="text-xs text-muted">※ AI인재양성부트캠프사업단이 주관하는 비교과프로그램 참여가 필수입니다.</p>

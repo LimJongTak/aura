@@ -5,15 +5,17 @@ import Link from "next/link";
 import { CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { Input, Select } from "@/components/ui/Input";
+import { Select } from "@/components/ui/Input";
 import { RequireStudentLogin } from "@/components/auth/RequireStudentLogin";
-import { CompletedNonCurricularSelect } from "@/components/advanced/CompletedNonCurricularSelect";
 import {
-  Chip,
+  EMPTY_NON_CURRICULAR_PICK,
+  NonCurricularPicker,
+  type NonCurricularPick,
+} from "@/components/advanced/CompletedNonCurricularSelect";
+import {
   DEFAULT_IMMERSIVE_SUBJECTS,
   InfoCard,
   LEVEL_PROGRAM,
-  NON_CURRICULAR_EXAMPLES,
   PROGRAM_GUIDE,
   SubjectRow,
   emptySubject,
@@ -75,8 +77,8 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
   const [subject2, setSubject2] = useState<CompletedSubjectEntry>(emptySubject(LEVEL_PROGRAM["중급"]));
   const [immersive, setImmersive] = useState<CompletedSubjectEntry>(emptySubject("AI-Bridge Professional"));
   const [nonCurricularPlanned, setNonCurricularPlanned] = useState(false);
-  const [nonCurricularProgram, setNonCurricularProgram] = useState("");
-  const [nonCurricularYearMonth, setNonCurricularYearMonth] = useState("");
+  // 비교과는 직접 입력하지 않는다 — 이미 참여함: 본인 지급완료 기록 / 참여 예정: 진행 예정인 비교과 인정 프로그램.
+  const [nonCurricular, setNonCurricular] = useState<NonCurricularPick>(EMPTY_NON_CURRICULAR_PICK);
   const [transcriptFile, setTranscriptFile] = useState<File | null>(null);
   const [transcriptFileError, setTranscriptFileError] = useState<string | null>(null);
 
@@ -169,12 +171,12 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
       setSubmitError("이수 교과목 1·2 중 최소 1과목은 2026학년도 1학기 이후 이수 학기여야 합니다.");
       return;
     }
-    if (!nonCurricularProgram.trim()) {
-      setSubmitError("비교과 프로그램명을 입력해주세요.");
-      return;
-    }
-    if (!nonCurricularPlanned && !nonCurricularYearMonth) {
-      setSubmitError("비교과 프로그램에 참여한 연월을 입력해주세요.");
+    if (!nonCurricular.programId || (!nonCurricularPlanned && !nonCurricular.applicationId)) {
+      setSubmitError(
+        nonCurricularPlanned
+          ? "참여 예정인 비교과 프로그램을 선택해주세요."
+          : "이수한 비교과 프로그램을 선택해주세요. 비교과 인정을 받은 프로그램이 없으면 \"참여 예정\"을 골라주세요."
+      );
       return;
     }
     if (!transcriptFile) {
@@ -193,8 +195,10 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
         subjects: [subject1, subject2],
         immersive,
         nonCurricularPlanned,
-        nonCurricularProgram: nonCurricularProgram.trim(),
-        nonCurricularYearMonth: nonCurricularPlanned ? "" : nonCurricularYearMonth,
+        nonCurricularProgram: nonCurricular.programName,
+        nonCurricularYearMonth: nonCurricularPlanned ? "" : nonCurricular.yearMonth,
+        nonCurricularApplicationId: nonCurricularPlanned ? "" : nonCurricular.applicationId,
+        nonCurricularProgramId: nonCurricular.programId,
         transcriptFileUrl,
       });
       setSubmitted(true);
@@ -251,17 +255,16 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
             ))}
           </ul>
         </InfoCard>
-        <InfoCard title="비교과 프로그램 예시가 궁금해요" defaultOpen>
-          <p className="mb-2">
-            아래는 사업단이 주관하는 비교과 프로그램 예시입니다. 이미 참여했다면 &quot;이미 참여함&quot;을 골라
-            참여한 연월까지 적어주시고, 아직이라면 &quot;참여 예정&quot;을 골라 프로그램명만 적어주세요. 클릭하면
-            프로그램명 칸에 바로 채워집니다.
+        <InfoCard title="비교과 프로그램은 어떻게 인정되나요?" defaultOpen>
+          <p>
+            비교과는 <b className="text-foreground">프로그램 게시판에서 &ldquo;비교과 인정&rdquo; 표시가 붙은 프로그램</b>에 신청해
+            확정되고 <b className="text-foreground">마일리지 지급까지 받아야</b> 인정돼요. 반려되거나 미지급된 참여는 인정되지
+            않아요. 이미 인정받았다면 &quot;이미 참여함&quot;에서, 아직이라면 &quot;참여 예정&quot;에서 모집 중인 비교과 인정
+            프로그램을 골라주세요.
           </p>
-          <div className="flex flex-wrap gap-1.5">
-            {NON_CURRICULAR_EXAMPLES.map((name) => (
-              <Chip key={name} label={name} onClick={() => setNonCurricularProgram(name)} />
-            ))}
-          </div>
+          <Link href="/programs" className="mt-2 inline-block text-sm font-bold text-primary underline">
+            프로그램 게시판에서 비교과 인정 프로그램 보기
+          </Link>
         </InfoCard>
         <InfoCard title="2026학년도 이수 학기 규칙이 궁금해요" defaultOpen>
           <p>
@@ -403,7 +406,10 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setNonCurricularPlanned(false)}
+                onClick={() => {
+                  setNonCurricularPlanned(false);
+                  setNonCurricular(EMPTY_NON_CURRICULAR_PICK);
+                }}
                 className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
                   !nonCurricularPlanned
                     ? "bg-primary text-white"
@@ -414,7 +420,10 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
               </button>
               <button
                 type="button"
-                onClick={() => setNonCurricularPlanned(true)}
+                onClick={() => {
+                  setNonCurricularPlanned(true);
+                  setNonCurricular(EMPTY_NON_CURRICULAR_PICK);
+                }}
                 className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
                   nonCurricularPlanned
                     ? "bg-primary text-white"
@@ -424,36 +433,14 @@ function EligibilityForm({ student, isPreview }: { student: Student; isPreview: 
                 참여 예정
               </button>
             </div>
-            {!nonCurricularPlanned && (
-              <div className="mt-2">
-                <CompletedNonCurricularSelect
-                  studentId={student.studentId}
-                  programName={nonCurricularProgram}
-                  yearMonth={nonCurricularYearMonth}
-                  onPick={(name, ym) => {
-                    setNonCurricularProgram(name);
-                    setNonCurricularYearMonth(ym);
-                  }}
-                />
-              </div>
-            )}
-            <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Input
-                value={nonCurricularProgram}
-                onChange={(e) => setNonCurricularProgram(e.target.value)}
-                placeholder={nonCurricularPlanned ? "참여 예정 프로그램명" : "참여한 프로그램명"}
+            <div className="mt-2">
+              <NonCurricularPicker
+                studentId={student.studentId}
+                mode={nonCurricularPlanned ? "planned" : "completed"}
+                value={nonCurricular}
+                onChange={setNonCurricular}
               />
-              {!nonCurricularPlanned && (
-                <Input
-                  type="month"
-                  value={nonCurricularYearMonth}
-                  onChange={(e) => setNonCurricularYearMonth(e.target.value)}
-                />
-              )}
             </div>
-            {nonCurricularPlanned && (
-              <p className="mt-1.5 text-xs text-muted">아직 참여 전이어도 괜찮습니다 — 프로그램명만 적어주세요.</p>
-            )}
           </div>
 
           <p className="text-xs text-muted">※ AI인재양성부트캠프사업단이 주관하는 비교과프로그램 참여가 필수입니다.</p>
