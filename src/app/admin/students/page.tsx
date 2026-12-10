@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Pagination } from "@/components/admin/Pagination";
+import { nextSort, SortHeader, type SortDir, type SortState } from "@/components/admin/SortHeader";
 
 interface StudentRow extends Student {
   approvedMileage: number;
@@ -29,6 +30,42 @@ interface StudentRow extends Student {
 }
 
 const ALL_SEMESTERS = "전체 학기";
+
+type SortKey = "rank" | "studentId" | "name" | "department" | "participating" | "phone" | "bank" | "mileage";
+
+/** 머리글을 처음 눌렀을 때의 방향 — 순위·학번·이름·학과는 오름차순, 참여학과·전화번호·계좌는
+ *  "참여/등록"인 학생 먼저, 마일리지는 높은 순부터. 다시 누르면 반대로. */
+const FIRST_DIR: Record<SortKey, SortDir> = {
+  rank: "asc",
+  studentId: "asc",
+  name: "asc",
+  department: "asc",
+  participating: "desc",
+  phone: "desc",
+  bank: "desc",
+  mileage: "desc",
+};
+
+function compareStudents(a: StudentRow, b: StudentRow, key: SortKey): number {
+  switch (key) {
+    case "studentId":
+      return Number(a.studentId) - Number(b.studentId) || a.studentId.localeCompare(b.studentId);
+    case "name":
+      return a.name.localeCompare(b.name, "ko");
+    case "department":
+      return (a.department ?? "").localeCompare(b.department ?? "", "ko");
+    case "participating":
+      return Number(a.isParticipating) - Number(b.isParticipating);
+    case "phone":
+      return Number(a.phoneRegistered) - Number(b.phoneRegistered);
+    case "bank":
+      return Number(a.bankRegistered) - Number(b.bankRegistered);
+    case "mileage":
+      return a.approvedMileage - b.approvedMileage;
+    default:
+      return a.rank - b.rank;
+  }
+}
 const PAGE_SIZE = 30;
 
 export default function AdminStudentsPage() {
@@ -47,6 +84,7 @@ export default function AdminStudentsPage() {
   const [editing, setEditing] = useState<StudentRow | null>(null);
   const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: "rank", dir: "asc" });
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -105,15 +143,25 @@ export default function AdminStudentsPage() {
 
   const filtered = useMemo(() => {
     const q = search.trim();
-    return rows.filter((r) => {
-      if (department !== "전체" && r.department !== department) return false;
-      if (participatingOnly && !r.isParticipating) return false;
-      if (q && !r.name.includes(q) && !r.studentId.includes(q)) return false;
-      return true;
-    });
-  }, [rows, search, department, participatingOnly]);
+    return rows
+      .filter((r) => {
+        if (department !== "전체" && r.department !== department) return false;
+        if (participatingOnly && !r.isParticipating) return false;
+        if (q && !r.name.includes(q) && !r.studentId.includes(q)) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const primary = compareStudents(a, b, sort.key);
+        // 같으면 마일리지 순위로 — 페이지를 넘겨도 순서가 흔들리지 않게
+        return (sort.dir === "asc" ? primary : -primary) || a.rank - b.rank;
+      });
+  }, [rows, search, department, participatingOnly, sort]);
 
-  useEffect(() => setPage(1), [search, department, participatingOnly, semesterFilter]);
+  useEffect(() => setPage(1), [search, department, participatingOnly, semesterFilter, sort]);
+
+  function handleSort(key: SortKey) {
+    setSort((prev) => nextSort(prev, key, FIRST_DIR));
+  }
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
@@ -197,14 +245,14 @@ export default function AdminStudentsPage() {
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
               <tr className="border-b border-border bg-surface text-muted">
-                <th className="px-4 py-3 font-semibold">순위</th>
-                <th className="px-4 py-3 font-semibold">학번</th>
-                <th className="px-4 py-3 font-semibold">이름</th>
-                <th className="px-4 py-3 font-semibold">학과</th>
-                <th className="px-4 py-3 font-semibold">참여학과</th>
-                <th className="px-4 py-3 font-semibold">전화번호</th>
-                <th className="px-4 py-3 font-semibold">계좌등록</th>
-                <th className="px-4 py-3 text-right font-semibold">승인 마일리지</th>
+                <SortHeader label="순위" sortKey="rank" sort={sort} onSort={handleSort} />
+                <SortHeader label="학번" sortKey="studentId" sort={sort} onSort={handleSort} />
+                <SortHeader label="이름" sortKey="name" sort={sort} onSort={handleSort} />
+                <SortHeader label="학과" sortKey="department" sort={sort} onSort={handleSort} />
+                <SortHeader label="참여학과" sortKey="participating" sort={sort} onSort={handleSort} />
+                <SortHeader label="전화번호" sortKey="phone" sort={sort} onSort={handleSort} />
+                <SortHeader label="계좌등록" sortKey="bank" sort={sort} onSort={handleSort} />
+                <SortHeader label="승인 마일리지" sortKey="mileage" sort={sort} onSort={handleSort} align="right" />
                 <th className="px-4 py-3 font-semibold">상세</th>
                 <th className="px-4 py-3 font-semibold">수정</th>
                 <th className="px-4 py-3 font-semibold">탈퇴</th>

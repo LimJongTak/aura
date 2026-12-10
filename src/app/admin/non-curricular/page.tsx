@@ -13,12 +13,36 @@ import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
 import { PageSpinner } from "@/components/ui/PageSpinner";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { Pagination } from "@/components/admin/Pagination";
+import { nextSort, SortHeader, type SortDir, type SortState } from "@/components/admin/SortHeader";
+
+/** 한 페이지에 보여줄 학생 수 — 나머지는 검색·프로그램 필터·페이지로 찾는다. */
+const PAGE_SIZE = 10;
 
 interface StudentRow {
   studentId: string;
   studentName: string;
   department: string;
   items: NonCurricularParticipation[];
+}
+
+type SortKey = "studentId" | "studentName" | "department" | "count";
+
+/** 머리글을 처음 눌렀을 때의 방향 — 참여 횟수는 많은 순부터, 나머지는 오름차순(가나다·작은 학번)부터. */
+const FIRST_DIR: Record<SortKey, SortDir> = { studentId: "asc", studentName: "asc", department: "asc", count: "desc" };
+
+function compareRows(a: StudentRow, b: StudentRow, key: SortKey): number {
+  switch (key) {
+    case "studentId":
+      // 학번은 숫자로 비교 (자릿수가 달라도 올바르게)
+      return Number(a.studentId) - Number(b.studentId) || a.studentId.localeCompare(b.studentId);
+    case "count":
+      return a.items.length - b.items.length;
+    case "department":
+      return a.department.localeCompare(b.department, "ko");
+    default:
+      return a.studentName.localeCompare(b.studentName, "ko");
+  }
 }
 
 function yearMonthDay(ms: number): string {
@@ -34,6 +58,16 @@ export default function AdminNonCurricularPage() {
   const [keyword, setKeyword] = useState("");
   const [programId, setProgramId] = useState("");
   const [exporting, setExporting] = useState(false);
+  const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<SortState<SortKey>>({ key: "studentName", dir: "asc" });
+
+  // 검색어·프로그램 필터·정렬이 바뀌면 첫 페이지로
+  useEffect(() => setPage(1), [keyword, programId, sort]);
+
+  // 같은 머리글을 다시 누르면 방향만 뒤집고, 다른 머리글이면 그 기준의 기본 방향부터
+  function handleSort(key: SortKey) {
+    setSort((prev) => nextSort(prev, key, FIRST_DIR));
+  }
 
   useEffect(() => {
     listNonCurricularParticipations()
@@ -68,8 +102,13 @@ export default function AdminNonCurricularPage() {
     }
     return [...map.values()]
       .filter((s) => !kw || s.studentName.includes(kw) || s.studentId.includes(kw))
-      .sort((a, b) => a.studentName.localeCompare(b.studentName, "ko") || a.studentId.localeCompare(b.studentId));
-  }, [list, keyword, programId]);
+      .sort((a, b) => {
+        const primary = compareRows(a, b, sort.key);
+        // 같으면 이름 → 학번 순으로 고정해 페이지를 넘겨도 순서가 흔들리지 않게
+        const tie = compareRows(a, b, "studentName") || compareRows(a, b, "studentId");
+        return (sort.dir === "asc" ? primary : -primary) || tie;
+      });
+  }, [list, keyword, programId, sort]);
 
   async function handleExport() {
     setExporting(true);
@@ -93,6 +132,9 @@ export default function AdminNonCurricularPage() {
   if (!list) return <PageSpinner />;
 
   const totalStudents = new Set(list.map((p) => p.studentId)).size;
+  const totalPages = Math.max(1, Math.ceil(students.length / PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const pagedStudents = students.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   return (
     <div>
@@ -146,15 +188,18 @@ export default function AdminNonCurricularPage() {
         </Select>
       </div>
 
-      <p className="mt-4 text-xs text-muted">{students.length}명 표시</p>
+      <p className="mt-4 text-xs text-muted">
+        {students.length}명 중 {students.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–
+        {Math.min(currentPage * PAGE_SIZE, students.length)}번째 · 엑셀 다운로드는 검색·필터 결과 전체를 받아요
+      </p>
       <Card className="mt-2 overflow-x-auto p-0">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead>
             <tr className="border-b border-border bg-surface text-xs text-muted">
-              <th className="px-4 py-3 font-semibold">학번</th>
-              <th className="px-4 py-3 font-semibold">이름</th>
-              <th className="px-4 py-3 font-semibold">학과</th>
-              <th className="px-4 py-3 text-center font-semibold">참여</th>
+              <SortHeader label="학번" sortKey="studentId" sort={sort} onSort={handleSort} />
+              <SortHeader label="이름" sortKey="studentName" sort={sort} onSort={handleSort} />
+              <SortHeader label="학과" sortKey="department" sort={sort} onSort={handleSort} />
+              <SortHeader label="참여" sortKey="count" sort={sort} onSort={handleSort} align="center" />
               <th className="px-4 py-3 font-semibold">참여 프로그램 (진행 종료일)</th>
             </tr>
           </thead>
@@ -166,7 +211,7 @@ export default function AdminNonCurricularPage() {
                 </td>
               </tr>
             ) : (
-              students.map((s) => (
+              pagedStudents.map((s) => (
                 <tr key={s.studentId} className="border-b border-border/70 align-top last:border-0">
                   <td className="whitespace-nowrap px-4 py-3">
                     <Link href={`/admin/students/${s.studentId}`} className="font-semibold text-primary hover:underline">
@@ -195,6 +240,11 @@ export default function AdminNonCurricularPage() {
           </tbody>
         </table>
       </Card>
+      {totalPages > 1 && (
+        <div className="mt-4">
+          <Pagination page={currentPage} totalPages={totalPages} onChange={setPage} />
+        </div>
+      )}
     </div>
   );
 }
