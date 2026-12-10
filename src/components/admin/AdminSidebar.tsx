@@ -12,6 +12,7 @@ import {
   BookOpen,
   CalendarCheck,
   CalendarDays,
+  ChevronDown,
   ClipboardList,
   FileBadge,
   HelpCircle,
@@ -122,6 +123,95 @@ function CountDot({ count }: { count: number }) {
     <span className="ml-auto flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-bold text-white">
       {count > 9 ? "9+" : count}
     </span>
+  );
+}
+
+/** 데스크톱 사이드바에서 펼쳐 둔 그룹 — 이 브라우저에 기억한다. */
+const OPEN_GROUPS_KEY = "aura-admin-nav-open-groups";
+/** 처음(저장된 값이 없을 때) 펼쳐 둘 그룹 — 지금 보고 있는 화면의 그룹은 따로 늘 펼친다. */
+const DEFAULT_OPEN_GROUPS = ["개요"];
+
+function readOpenGroups(): string[] | null {
+  try {
+    const raw = localStorage.getItem(OPEN_GROUPS_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 접었다 펼 수 있는 사이드바 그룹.
+ * - 지금 보고 있는 화면의 그룹은 접을 수 없게 늘 펼쳐 둔다(어디에 있는지 잃지 않게).
+ * - 접힌 그룹 머리에는 안쪽 메뉴들의 처리 대기 건수 합을 보여줘 놓치지 않게 한다.
+ */
+function SidebarGroup({
+  group,
+  pathname,
+  counts,
+  open,
+  onToggle,
+}: {
+  group: NavGroup;
+  pathname: string;
+  counts: AdminPendingCounts;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const containsActive = group.items.some((item) => isActive(pathname, item.href, item.exact));
+  const expanded = open || containsActive;
+  const total = group.items.reduce((sum, item) => sum + (item.badge ? counts[item.badge] : 0), 0);
+  const panelId = `admin-nav-${group.label}`;
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onToggle}
+        disabled={containsActive}
+        aria-expanded={expanded}
+        aria-controls={panelId}
+        className={cn(
+          "flex w-full items-center gap-1.5 rounded-lg px-3 py-1.5 text-left text-[11px] font-bold uppercase tracking-wide transition",
+          containsActive ? "cursor-default text-primary" : "text-muted hover:bg-surface hover:text-foreground"
+        )}
+      >
+        <ChevronDown size={13} className={cn("shrink-0 transition-transform", !expanded && "-rotate-90")} />
+        <span className="flex-1">{group.label}</span>
+        {!expanded && <CountDot count={total} />}
+      </button>
+      {/* 높이를 0fr↔1fr로 바꿔 부드럽게 접고 편다 */}
+      <div
+        id={panelId}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-200 ease-out",
+          expanded ? "grid-rows-[1fr]" : "grid-rows-[0fr]"
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="flex flex-col gap-0.5 pb-1 pt-0.5" inert={!expanded}>
+            {group.items.map(({ href, label, icon: Icon, exact, badge }) => {
+              const active = isActive(pathname, href, exact);
+              const count = badge ? counts[badge] : 0;
+              return (
+                <Link
+                  key={href}
+                  href={href}
+                  className={cn(
+                    "flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-sm font-semibold transition",
+                    active ? "bg-primary-light text-primary-dark" : "text-foreground/80 hover:bg-surface hover:text-foreground"
+                  )}
+                >
+                  <Icon size={16} />
+                  {label}
+                  <CountDot count={count} />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -247,6 +337,25 @@ export function AdminSidebar({ email, isSuper = false }: { email?: string | null
   const pathname = usePathname();
   const groups = visibleGroups(isSuper);
   const counts = useAdminPendingCounts(true);
+  const [openGroups, setOpenGroups] = useState<string[]>(DEFAULT_OPEN_GROUPS);
+
+  // 저장된 펼침 상태는 마운트 뒤에 읽는다(서버 렌더와 첫 화면을 맞추려고).
+  useEffect(() => {
+    const saved = readOpenGroups();
+    if (saved) setOpenGroups(saved);
+  }, []);
+
+  function toggleGroup(label: string) {
+    setOpenGroups((prev) => {
+      const next = prev.includes(label) ? prev.filter((l) => l !== label) : [...prev, label];
+      try {
+        localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // 저장 못 해도(사생활 보호 모드 등) 이번 화면에서는 그대로 동작한다.
+      }
+      return next;
+    });
+  }
 
   return (
     <>
@@ -254,35 +363,20 @@ export function AdminSidebar({ email, isSuper = false }: { email?: string | null
           시트가 열린다 (예전 가로 스크롤 탭은 17개 메뉴를 옆으로 넘겨가며 찾아야 했다). */}
       <MobileAdminNav pathname={pathname} counts={counts} email={email} groups={groups} />
 
-      {/* 데스크톱: 좌측 고정 사이드바 — 그룹별로 소제목을 둔다 */}
+      {/* 데스크톱: 좌측 고정 사이드바 — 그룹을 접었다 펼 수 있다(펼침 상태는 브라우저에 기억) */}
       <aside className="hidden w-60 shrink-0 lg:block">
-        <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-3 overflow-y-auto rounded-2xl border border-border/70 bg-white p-3">
+        <div className="sticky top-24 flex max-h-[calc(100vh-7rem)] flex-col gap-1 overflow-y-auto rounded-2xl border border-border/70 bg-white p-3">
           {groups.map((group) => (
-            <div key={group.label}>
-              <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wide text-muted">{group.label}</p>
-              <div className="flex flex-col gap-0.5">
-                {group.items.map(({ href, label, icon: Icon, exact, badge }) => {
-                  const active = isActive(pathname, href, exact);
-                  const count = badge ? counts[badge] : 0;
-                  return (
-                    <Link
-                      key={href}
-                      href={href}
-                      className={cn(
-                        "flex items-center gap-2.5 rounded-xl px-3 py-1.5 text-sm font-semibold transition",
-                        active ? "bg-primary-light text-primary-dark" : "text-foreground/80 hover:bg-surface hover:text-foreground"
-                      )}
-                    >
-                      <Icon size={16} />
-                      {label}
-                      <CountDot count={count} />
-                    </Link>
-                  );
-                })}
-              </div>
-            </div>
+            <SidebarGroup
+              key={group.label}
+              group={group}
+              pathname={pathname}
+              counts={counts}
+              open={openGroups.includes(group.label)}
+              onToggle={() => toggleGroup(group.label)}
+            />
           ))}
-          <div className="border-t border-border pt-4">
+          <div className="mt-2 border-t border-border pt-4">
             {email && <p className="truncate px-3 text-xs text-muted">{email}</p>}
             <button
               onClick={() => signOut(auth)}
