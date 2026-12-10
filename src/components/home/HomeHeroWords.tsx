@@ -27,8 +27,8 @@ type Word = {
 
 const WORDS: Word[] = [
   { id: "a1", text: "A", x: 12, y: 27, rotate: -9, angle: 160, size: "text-[clamp(5rem,15vw,13rem)]", delay: 0 },
-  { id: "u", text: "U", x: 20, y: 75, rotate: 7, angle: 200, size: "text-[clamp(4.5rem,12vw,10rem)]", delay: 1.2 },
-  { id: "r", text: "R", x: 85, y: 24, rotate: 8, angle: 150, size: "text-[clamp(4.5rem,13vw,11rem)]", delay: 0.6 },
+  { id: "u", text: "U", x: 85, y: 24, rotate: 7, angle: 200, size: "text-[clamp(4.5rem,12vw,10rem)]", delay: 1.2 },
+  { id: "r", text: "R", x: 20, y: 75, rotate: 8, angle: 150, size: "text-[clamp(4.5rem,13vw,11rem)]", delay: 0.6 },
   { id: "a2", text: "A", x: 87, y: 74, rotate: -6, angle: 210, size: "text-[clamp(5rem,14vw,12rem)]", delay: 1.8 },
 ];
 
