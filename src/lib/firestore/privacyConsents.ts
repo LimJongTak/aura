@@ -1,5 +1,6 @@
 import { collection, deleteDoc, doc, getDocs, orderBy, query, setDoc, writeBatch } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { withRecaptcha } from "@/lib/firebase/recaptcha";
 import { db, functions } from "@/lib/firebase/client";
 import type { PrivacyConsent } from "@/types/models";
 
@@ -11,10 +12,10 @@ const privacyConsentsRef = () => collection(db, "privacyConsents");
  *  Function(Admin SDK)이 이름까지 일치할 때만 "동의함" 결과만 돌려주고, 저장된
  *  이름 등 원본 데이터는 절대 클라이언트로 내려주지 않는다. 로그인 없이 호출
  *  가능하다. */
-const checkPrivacyConsentFn = httpsCallable<
+const checkPrivacyConsentFn = withRecaptcha(httpsCallable<
   { studentId: string; name: string },
   { consented: boolean; consentedAt: number | null; required?: boolean }
->(functions, "checkPrivacyConsent");
+>(functions, "checkPrivacyConsent"), "checkPrivacyConsent");
 
 export async function checkPrivacyConsent(
   studentId: string,

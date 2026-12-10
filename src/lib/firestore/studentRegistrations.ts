@@ -11,6 +11,7 @@ import {
   where,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { withRecaptcha } from "@/lib/firebase/recaptcha";
 import { db, functions } from "@/lib/firebase/client";
 import type {
   ApplicationStatus,
@@ -35,12 +36,12 @@ export interface RegisterStudentInput {
 export type RegisterStudentResult = Exclude<StudentRegistrationResult, "failed">;
 
 /** 학생 등록 1단계: 학번의 학교 메일로 인증번호를 보낸다. */
-export const requestRegistrationCode = httpsCallable<
+export const requestRegistrationCode = withRecaptcha(httpsCallable<
   { studentId: string },
   { sentTo: string; expiresInMinutes: number; resendCooldownSeconds: number }
->(functions, "requestRegistrationCode");
+>(functions, "requestRegistrationCode"), "requestRegistrationCode");
 
-const registerStudentFn = httpsCallable(functions, "registerStudent");
+const registerStudentFn = withRecaptcha(httpsCallable(functions, "registerStudent"), "registerStudent");
 
 /** 학생 등록 2단계 — 메일 인증번호가 맞으면 Cloud Function이 관리자 승인 없이 바로 계정과
  *  students 문서를 만든다. 이미 쓰던 학번이면 아무것도 바꾸지 않는다. */
@@ -109,16 +110,16 @@ export async function approveStudentRegistration(request: StudentRegistrationReq
 // ─── 학번 메일을 쓰지 않는 학생의 가입 신청 (학교 메일 인증 → 관리자 승인) ───────────────
 
 /** 메일 가입 신청 1단계: 입력한 학교 메일(@s.scnu.ac.kr)로 인증번호를 보낸다. */
-export const requestEmailAccountCode = httpsCallable<
+export const requestEmailAccountCode = withRecaptcha(httpsCallable<
   { email: string },
   { sentTo: string; expiresInMinutes: number; resendCooldownSeconds: number }
->(functions, "requestEmailAccountCode");
+>(functions, "requestEmailAccountCode"), "requestEmailAccountCode");
 
 /** 메일 가입 신청 2단계: 인증번호가 맞으면 승인 대기(로그인 불가) 계정과 신청 문서를 만든다. */
-export const submitEmailAccountRequest = httpsCallable<
+export const submitEmailAccountRequest = withRecaptcha(httpsCallable<
   { email: string; studentId: string; name: string; department: string; code: string; newPassword: string },
   { status: "pending" }
->(functions, "submitEmailAccountRequest");
+>(functions, "submitEmailAccountRequest"), "submitEmailAccountRequest");
 
 const approveEmailAccountRequestFn = httpsCallable<{ requestId: string }, { success: boolean }>(
   functions,

@@ -4,6 +4,7 @@ import { functions } from "@/lib/firebase/client";
 export type SecurityEventType =
   | "rate_limit"
   | "app_check_missing"
+  | "recaptcha_failed"
   | "lookup_locked"
   | "cert_verify_locked"
   | "code_exhausted"
@@ -49,6 +50,7 @@ export interface SecurityOverview {
 export const SECURITY_EVENT_LABELS: Record<SecurityEventType, { label: string; hint: string; tone: "warn" | "danger" }> = {
   rate_limit: { label: "호출 한도 초과", hint: "같은 IP에서 로그인 없이 쓰는 기능(가입·인증메일·조회)을 짧은 시간에 너무 많이 불렀어요.", tone: "warn" },
   app_check_missing: { label: "봇 의심", hint: "이 사이트의 브라우저 확인 토큰 없이 서버 기능을 불렀어요(스크립트·자동화 도구일 가능성).", tone: "warn" },
+  recaptcha_failed: { label: "reCAPTCHA 실패", hint: "자동 입력 방지(reCAPTCHA) 토큰이 없거나 무효이거나 점수가 낮았어요(자동화 도구 가능성). 정상 사용자가 자주 걸리면 상세의 score를 확인하세요.", tone: "warn" },
   lookup_locked: { label: "외부인 조회 잠금", hint: "외부인 신청 조회 비밀번호를 연속으로 틀려 1시간 잠겼어요(대입 시도 가능성).", tone: "danger" },
   cert_verify_locked: { label: "이수증 본인확인 잠금", hint: "이수증 내려받기 본인확인(생년월일·인증번호)을 연속으로 틀려 잠겼어요.", tone: "danger" },
   code_exhausted: { label: "인증번호 시도 초과", hint: "메일 인증번호를 5번 넘게 틀렸어요(대입 시도 가능성).", tone: "danger" },

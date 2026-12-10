@@ -43,3 +43,10 @@ env:
     availability:
       - BUILD
       - RUNTIME
+  # reCAPTCHA v3 사이트 키 — 로그인 없이 부르는 함수 호출마다 점수 토큰을 붙인다(공개 값). 비밀 키는 functions 시크릿
+  # RECAPTCHA_SECRET_KEY에 있다.
+  - variable: NEXT_PUBLIC_RECAPTCHA_SITE_KEY
+    value: 6Ldv4EMuAAAAAOdEj0P5aFPAcMjN2y7h9d1qKPTw
+    availability:
+      - BUILD
+      - RUNTIME

@@ -18,6 +18,7 @@ import {
   writeBatch,
 } from "firebase/firestore";
 import { httpsCallable } from "firebase/functions";
+import { withRecaptcha } from "@/lib/firebase/recaptcha";
 import { deleteObject, ref } from "firebase/storage";
 import { db, functions, storage } from "@/lib/firebase/client";
 import {
@@ -208,7 +209,7 @@ export interface ExternalApplyInput {
   privacyAgreed: boolean;
 }
 
-const submitFn = httpsCallable<ExternalApplyInput, { success: boolean }>(functions, "submitExternalApplication");
+const submitFn = withRecaptcha(httpsCallable<ExternalApplyInput, { success: boolean }>(functions, "submitExternalApplication"), "submitExternalApplication");
 
 export async function submitExternalApplication(input: ExternalApplyInput): Promise<void> {
   await submitFn(input);
@@ -234,20 +235,20 @@ export interface ExternalCredentials {
   pin: string;
 }
 
-const lookupFn = httpsCallable<ExternalCredentials, { items: ExternalLookupItem[] }>(
+const lookupFn = withRecaptcha(httpsCallable<ExternalCredentials, { items: ExternalLookupItem[] }>(
   functions,
   "lookupExternalApplications"
-);
+), "lookupExternalApplications");
 
 export async function lookupExternalApplications(cred: ExternalCredentials): Promise<ExternalLookupItem[]> {
   const { data } = await lookupFn(cred);
   return data.items;
 }
 
-const cancelFn = httpsCallable<ExternalCredentials & { applicationId: string }, { success: boolean }>(
+const cancelFn = withRecaptcha(httpsCallable<ExternalCredentials & { applicationId: string }, { success: boolean }>(
   functions,
   "cancelExternalApplication"
-);
+), "cancelExternalApplication");
 
 export async function cancelExternalApplication(cred: ExternalCredentials, applicationId: string): Promise<void> {
   await cancelFn({ ...cred, applicationId });

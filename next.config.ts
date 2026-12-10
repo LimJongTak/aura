@@ -11,12 +11,13 @@ import type { NextConfig } from "next";
 // 대신 인라인 "이벤트 속성"(onclick="..." 등)은 막는다(script-src-attr 'none') — React는 속성으로 핸들러를 달지
 // 않아 영향이 없고, HTML이 주입돼도 속성 기반 스크립트는 실행되지 않는다.
 //
-// App Check(reCAPTCHA Enterprise) 키가 설정된 빌드에서만 reCAPTCHA 스크립트·프레임 출처를 더한다.
+// App Check(reCAPTCHA Enterprise) 키나 reCAPTCHA v3 키가 설정된 빌드에서만 reCAPTCHA 스크립트·프레임 출처를 더한다.
 // 개발 서버는 React 디버깅에 eval이 필요해 'unsafe-eval'을 더한다.
 // 나머지는 기능에 영향 없이 공격면만 줄이는 지시어(플러그인 차단, <base> 변조 차단, 폼 외부 전송
 // 차단, 허용한 곳 외 iframe 차단, 다른 사이트의 iframe 삽입 차단, http 자원 자동 https 승격)다.
 const isDev = process.env.NODE_ENV === "development";
-const recaptcha = process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY
+const recaptcha =
+  process.env.NEXT_PUBLIC_RECAPTCHA_ENTERPRISE_SITE_KEY || process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY
   ? " https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/"
   : "";
 const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ? ` https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}` : "";

@@ -194,10 +194,57 @@ async function appCheckPassed(request: AppCheckedRequest, name: string): Promise
   return mode !== "enforce";
 }
 
+/**
+ * reCAPTCHA v3(점수 방식, 화면에 체크박스 없음) — 로그인 없이 부르는 함수마다 화면이 그 함수 이름을 action으로 토큰을 받아
+ * 호출 데이터의 recaptchaToken에 실어 보낸다(src/lib/firebase/recaptcha.ts). 서버가 구글 siteverify로 토큰·action·점수를 확인한다.
+ * App Check와 별개의 2차 확인이다: App Check는 "이 사이트에서 온 호출인가", 이 검사는 호출 하나하나가 "사람의 동작인가"를 본다.
+ * RECAPTCHA_MODE(functions/.env): "off" | "monitor"(실패를 기록만) | "enforce"(거부). 비밀 키는 RECAPTCHA_SECRET_KEY 시크릿.
+ * 이 검사를 거치는 함수(enforceRateLimit를 부르는 함수)는 옵션의 secrets에 RECAPTCHA_SECRET_KEY를 넣어야 한다.
+ */
+const RECAPTCHA_SECRET_KEY = defineSecret("RECAPTCHA_SECRET_KEY");
+const RECAPTCHA_MODE = defineString("RECAPTCHA_MODE", { default: "off" });
+/** 구글 권장 기본값. 0.0(봇)~1.0(사람). 학교 공용 PC·VPN에서 정상 사용자가 낮게 나오면 로그(detail.score)를 보고 내린다. */
+const RECAPTCHA_MIN_SCORE = 0.5;
+
+type RecaptchaRequest = AppCheckedRequest & { data?: unknown };
+
+async function recaptchaPassed(request: RecaptchaRequest, name: string): Promise<boolean> {
+  const mode = RECAPTCHA_MODE.value();
+  if (mode === "off") return true;
+  const token = (request.data as { recaptchaToken?: unknown } | null | undefined)?.recaptchaToken;
+  let reason: string;
+  let score: number | null = null;
+  if (typeof token !== "string" || token.length === 0 || token.length > 4096) {
+    reason = "missing";
+  } else {
+    try {
+      const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({ secret: RECAPTCHA_SECRET_KEY.value(), response: token, remoteip: clientIp(request) }),
+        signal: AbortSignal.timeout(5000),
+      });
+      const v = (await res.json()) as { success?: boolean; score?: number; action?: string; "error-codes"?: string[] };
+      score = typeof v.score === "number" ? v.score : null;
+      if (!v.success) reason = `invalid:${(v["error-codes"] ?? []).join(",") || "unknown"}`;
+      else if (v.action !== name) reason = `action:${String(v.action).slice(0, 40)}`;
+      else if (score === null || score < RECAPTCHA_MIN_SCORE) reason = "low_score";
+      else return true;
+    } catch (e) {
+      // 구글 쪽 장애로 확인 자체를 못 하면 정상 사용자를 막지 않는다(IP 제한·App Check가 남아 있다).
+      logger.error("reCAPTCHA siteverify 호출 실패", { fn: name, error: String(e) });
+      return true;
+    }
+  }
+  logger.warn("reCAPTCHA 확인 실패", { fn: name, mode, reason, score });
+  await recordSecurityEvent("recaptcha_failed", name, { request, detail: { mode, reason, score } });
+  return mode !== "enforce";
+}
+
 /** 로그인 없이 부르는 함수의 남용(대량 등록·이름 대조 등)을 막기 위한 IP별 호출 횟수 제한.
  *  IP는 해시로만 저장한다. 학교 와이파이처럼 여러 학생이 한 IP를 쓰는 경우를 고려해 넉넉히 잡는다. */
 async function enforceRateLimit(
-  request: AppCheckedRequest,
+  request: RecaptchaRequest,
   name: string,
   limit: number,
   windowSeconds: number
@@ -207,6 +254,9 @@ async function enforceRateLimit(
   }
   if (!(await appCheckPassed(request, name))) {
     throw new HttpsError("failed-precondition", "브라우저 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해주세요.");
+  }
+  if (!(await recaptchaPassed(request, name))) {
+    throw new HttpsError("failed-precondition", "자동 입력 방지 확인에 실패했습니다. 페이지를 새로고침한 뒤 다시 시도해주세요.");
   }
   if (!(await consumeRateLimit(request, name, limit, windowSeconds))) {
     throw new HttpsError("resource-exhausted", "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
@@ -252,6 +302,7 @@ async function consumeRateLimit(
 type SecurityEventType =
   | "rate_limit" // IP별 호출 한도 초과
   | "app_check_missing" // 이 사이트 브라우저가 아닌 곳(봇·스크립트)에서의 호출 의심
+  | "recaptcha_failed" // reCAPTCHA v3 토큰 없음·무효·낮은 점수(자동화 의심)
   | "lookup_locked" // 외부인 조회 비밀번호 연속 실패로 잠금
   | "cert_verify_locked" // 이수증 본인확인 연속 실패로 잠금
   | "code_exhausted" // 메일 인증번호 시도 횟수 초과
@@ -527,7 +578,7 @@ function loginIdFrom(data: unknown): unknown {
 }
 
 /** 비밀번호 찾기 1단계: 로그인 아이디로 계정을 확인하고 그 학교 메일로 인증번호를 보낸다. */
-export const requestPasswordResetCode = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const requestPasswordResetCode = onCall({ secrets: [RESEND_API_KEY, RECAPTCHA_SECRET_KEY] }, async (request) => {
   const email = parseLoginEmail(loginIdFrom(request.data));
   // 학번별 재발송 제한과 별개로, 한 IP가 여러 학번에 메일을 뿌리지 못하게 막는다.
   await enforceRateLimit(request, "requestPasswordResetCode", 20, 10 * 60);
@@ -694,7 +745,7 @@ const REGISTER_ID_PATTERN = /^\d{6,10}$/;
 
 /** 학생 등록 1단계: 입력한 학번의 학교 메일로 인증번호를 보낸다. 가입 여부와 상관없이 같은
  *  응답을 줘서, 이 함수로는 학번이 등록돼 있는지 알아낼 수 없다. */
-export const requestRegistrationCode = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const requestRegistrationCode = onCall({ secrets: [RESEND_API_KEY, RECAPTCHA_SECRET_KEY] }, async (request) => {
   const raw = (request.data as { studentId?: unknown })?.studentId;
   const id = typeof raw === "string" ? raw.trim() : "";
   if (!REGISTER_ID_PATTERN.test(id)) throw new HttpsError("invalid-argument", "학번은 숫자 6~10자리로 입력해주세요.");
@@ -724,7 +775,7 @@ export const requestRegistrationCode = onCall({ secrets: [RESEND_API_KEY] }, asy
  *
  * 기존 이름 등 원본 데이터는 돌려주지 않는다. 모든 시도는 studentRegistrationLogs에 결과와 함께
  * 남겨 관리자 화면에서 볼 수 있다. */
-export const registerStudent = onCall(async (request) => {
+export const registerStudent = onCall({ secrets: [RECAPTCHA_SECRET_KEY] }, async (request) => {
   const { studentId, name, department, code, newPassword } = request.data as {
     studentId?: string;
     name?: string;
@@ -859,7 +910,7 @@ function parseAltSchoolEmail(raw: unknown): string {
 }
 
 /** 메일 가입 신청 1단계: 입력한 학교 메일로 인증번호를 보낸다. 가입 여부와 상관없이 같은 응답을 준다. */
-export const requestEmailAccountCode = onCall({ secrets: [RESEND_API_KEY] }, async (request) => {
+export const requestEmailAccountCode = onCall({ secrets: [RESEND_API_KEY, RECAPTCHA_SECRET_KEY] }, async (request) => {
   const email = parseAltSchoolEmail((request.data as { email?: unknown })?.email);
   // 메일별 재발송 제한과 별개로, 한 IP가 여러 주소에 메일을 뿌리지 못하게 막는다.
   await enforceRateLimit(request, "requestEmailAccountCode", 20, 10 * 60);
@@ -875,7 +926,7 @@ export const requestEmailAccountCode = onCall({ secrets: [RESEND_API_KEY] }, asy
 /** 메일 가입 신청 2단계: 인증번호가 맞으면 사용 중지 상태의 계정(학생이 정한 비밀번호)과
  *  emailAccountRequests/{uid} 신청 문서를 만든다. 승인 전까지는 로그인되지 않는다. 학생명단은
  *  승인할 때만 바뀐다. 승인 전에 다시 신청하면 신청 내용과 비밀번호를 새로 바꾼다. */
-export const submitEmailAccountRequest = onCall(async (request) => {
+export const submitEmailAccountRequest = onCall({ secrets: [RECAPTCHA_SECRET_KEY] }, async (request) => {
   const { studentId, name, department, code, newPassword } = request.data as {
     studentId?: unknown;
     name?: unknown;
@@ -1330,7 +1381,7 @@ export const exportStudentPrivateInfo = onCall({ secrets: [PHONE_ENC_KEY, BANK_A
  * 여부만(불리언) 확인해준다. 로그인이 필요 없는 공개 함수지만, students의
  * get: if true와 마찬가지로 studentId 하나당 참/거짓 하나만 노출되므로
  * 노출 범위가 좁다. */
-export const hasPendingStudentRegistration = onCall(async (request) => {
+export const hasPendingStudentRegistration = onCall({ secrets: [RECAPTCHA_SECRET_KEY] }, async (request) => {
   const { studentId } = request.data as { studentId?: string };
   if (!studentId || typeof studentId !== "string" || !studentId.trim()) {
     throw new HttpsError("invalid-argument", "studentId가 필요합니다.");
@@ -1353,7 +1404,7 @@ export const hasPendingStudentRegistration = onCall(async (request) => {
  * 이름 등 원본 데이터는 절대 그대로 내려주지 않는다. 이름까지 정확히
  * 일치해야 동의로 판단해서, 학번만 아는 사람이 남의 동의 여부를 알아낼 수
  * 없게 한다. */
-export const checkPrivacyConsent = onCall(async (request) => {
+export const checkPrivacyConsent = onCall({ secrets: [RECAPTCHA_SECRET_KEY] }, async (request) => {
   const { studentId, name } = request.data as { studentId?: string; name?: string };
   if (!studentId || typeof studentId !== "string" || !isDocId(studentId.trim())) {
     throw new HttpsError("invalid-argument", "학번이 필요합니다.");
@@ -1485,7 +1536,7 @@ async function deleteExternalFiles(appId: string): Promise<void> {
 }
 
 // 신청서 파일(최대 20MB, base64로 약 27MB)을 함께 받으므로 메모리를 넉넉히 준다.
-export const submitExternalApplication = onCall({ secrets: [EXTERNAL_PII_ENC_KEY], memory: "1GiB" }, async (request) => {
+export const submitExternalApplication = onCall({ secrets: [EXTERNAL_PII_ENC_KEY, RECAPTCHA_SECRET_KEY], memory: "1GiB" }, async (request) => {
   const d = (request.data ?? {}) as Record<string, unknown>;
   if (typeof d.programId !== "string" || !FIRESTORE_ID_PATTERN.test(d.programId)) {
     throw new HttpsError("invalid-argument", "프로그램 정보가 올바르지 않습니다.");
@@ -1669,7 +1720,7 @@ async function findExternalApplications(
   return { lookupKey, docs: matched };
 }
 
-export const lookupExternalApplications = onCall({ secrets: [EXTERNAL_PII_ENC_KEY] }, async (request) => {
+export const lookupExternalApplications = onCall({ secrets: [EXTERNAL_PII_ENC_KEY, RECAPTCHA_SECRET_KEY] }, async (request) => {
   const { docs } = await findExternalApplications(request, "lookupExternalApplications");
   const db = admin.firestore();
   const programIds = [...new Set(docs.map((doc) => doc.data().programId as string))];
@@ -1702,7 +1753,7 @@ export const lookupExternalApplications = onCall({ secrets: [EXTERNAL_PII_ENC_KE
 });
 
 /** 외부인 본인 신청 취소 — "신청" 상태이고 신청기간 안일 때만(재학생과 같은 기준). */
-export const cancelExternalApplication = onCall({ secrets: [EXTERNAL_PII_ENC_KEY] }, async (request) => {
+export const cancelExternalApplication = onCall({ secrets: [EXTERNAL_PII_ENC_KEY, RECAPTCHA_SECRET_KEY] }, async (request) => {
   const applicationId = (request.data as { applicationId?: unknown })?.applicationId;
   if (typeof applicationId !== "string" || !FIRESTORE_ID_PATTERN.test(applicationId)) {
     throw new HttpsError("invalid-argument", "신청 정보가 올바르지 않습니다.");
@@ -3104,7 +3155,7 @@ function loginGuardRef(uid: string) {
  */
 export const studentSignIn = onCall(
   // 커스텀 토큰 서명(signBlob) 권한이 있는 Admin SDK 서비스 계정으로 실행한다.
-  { serviceAccount: "firebase-adminsdk-fbsvc@aura-d2e32.iam.gserviceaccount.com" },
+  { serviceAccount: "firebase-adminsdk-fbsvc@aura-d2e32.iam.gserviceaccount.com", secrets: [RECAPTCHA_SECRET_KEY] },
   async (request) => {
     const { password } = (request.data ?? {}) as { password?: unknown };
     const email = parseLoginEmail((request.data ?? {}).loginId);

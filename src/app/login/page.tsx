@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signInWithCustomToken, signOut } from "firebase/auth";
 import { FirebaseError } from "firebase/app";
 import { httpsCallable } from "firebase/functions";
+import { preloadRecaptcha, withRecaptcha } from "@/lib/firebase/recaptcha";
 import { auth, functions } from "@/lib/firebase/client";
 import { studentIdOf } from "@/lib/auth/studentAuth";
 import { loadStudent } from "@/lib/auth/useStudentSession";
@@ -14,7 +15,7 @@ import { Input } from "@/components/ui/Input";
 
 // 비밀번호는 서버(studentSignIn)가 대신 확인하고 연속 실패를 센다 — 5회 틀리면 계정이 잠기고, 비밀번호 찾기(학교 메일
 // 인증)로 새 비밀번호를 정해야 풀린다. 맞으면 서버가 준 1회용 토큰으로 로그인한다.
-const studentSignInFn = httpsCallable<{ loginId: string; password: string }, { token: string }>(functions, "studentSignIn");
+const studentSignInFn = withRecaptcha(httpsCallable<{ loginId: string; password: string }, { token: string }>(functions, "studentSignIn"), "studentSignIn");
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,6 +23,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  useEffect(() => preloadRecaptcha(), []);
   const [locked, setLocked] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {

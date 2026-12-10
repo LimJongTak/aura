@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { httpsCallable } from "firebase/functions";
+import { withRecaptcha } from "@/lib/firebase/recaptcha";
 import { ArrowLeft, CheckCircle2, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { functions } from "@/lib/firebase/client";
 import { toLoginEmail } from "@/lib/auth/studentAuth";
@@ -23,10 +24,10 @@ import {
 } from "@/components/auth/PasswordUi";
 
 // loginId: 학번 또는 학교 메일 아이디(tetelong, tetelong@s.scnu.ac.kr) — 로그인 화면에 입력하는 값과 같다.
-const requestPasswordResetCode = httpsCallable<
+const requestPasswordResetCode = withRecaptcha(httpsCallable<
   { loginId: string },
   { sentTo: string; expiresInMinutes: number; resendCooldownSeconds: number }
->(functions, "requestPasswordResetCode");
+>(functions, "requestPasswordResetCode"), "requestPasswordResetCode");
 const verifyPasswordResetCode = httpsCallable<{ loginId: string; code: string }, { resetToken: string }>(
   functions,
   "verifyPasswordResetCode"
