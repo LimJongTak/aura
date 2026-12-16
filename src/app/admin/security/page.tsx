@@ -87,7 +87,7 @@ export default function AdminSecurityPage() {
     try {
       setData(await getSecurityOverview(d));
     } catch (e) {
-      setError(e instanceof FirebaseError && e.message ? e.message : "보안 로그를 불러오지 못했습니다.");
+      setError(e instanceof FirebaseError && e.message ? e.message.replace(/\s*\[\d{3}\]$/, "") : "보안 로그를 불러오지 못했습니다.");
     } finally {
       setLoading(false);
     }

@@ -59,7 +59,7 @@ export default function LoginPage() {
       setLocked(reason === "locked");
       setError(
         err instanceof FirebaseError && err.code.startsWith("functions/") && err.message
-          ? err.message
+          ? err.message.replace(/\s*\[\d{3}\]$/, "") // SDK가 붙이는 " [400]" 같은 상태 코드는 뺀다.
           : "로그인에 실패했습니다. 학번(아이디)과 비밀번호를 확인해주세요."
       );
     } finally {

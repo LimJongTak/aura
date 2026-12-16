@@ -258,7 +258,8 @@ export async function cancelExternalApplication(cred: ExternalCredentials, appli
 export function callableErrorMessage(err: unknown, fallback: string): string {
   const e = err as { code?: string; message?: string };
   if (typeof e?.code === "string" && e.code.startsWith("functions/") && e.code !== "functions/internal" && e.message) {
-    return e.message;
+    // Firebase SDK가 메시지 끝에 붙이는 HTTP 상태 코드(예: " [400]")는 떼어낸다.
+    return e.message.replace(/\s*\[\d{3}\]$/, "");
   }
   return fallback;
 }

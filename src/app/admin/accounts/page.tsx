@@ -24,7 +24,8 @@ import { cn } from "@/lib/utils/cn";
 
 function errorMessage(e: unknown): string {
   // Callable 함수 오류(FirebaseError)의 message에는 서버가 보낸 안내 문구가 그대로 들어 있다.
-  if (e instanceof FirebaseError) return e.message || "처리에 실패했습니다.";
+  // SDK가 끝에 붙이는 " [403]" 같은 상태 코드는 뺀다.
+  if (e instanceof FirebaseError) return e.message.replace(/\s*\[\d{3}\]$/, "") || "처리에 실패했습니다.";
   if (e instanceof Error && e.message) return e.message;
   return "처리에 실패했습니다. 잠시 후 다시 시도해주세요.";
 }
