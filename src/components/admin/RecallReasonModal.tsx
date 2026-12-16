@@ -6,15 +6,18 @@ import { Button } from "@/components/ui/Button";
 export function RecallReasonModal({
   count,
   busy,
+  defaultReason = "",
   onClose,
   onConfirm,
 }: {
   count: number;
   busy: boolean;
+  /** 미리 채워 둘 사유 — 관리자가 고칠 수 있다. */
+  defaultReason?: string;
   onClose: () => void;
   onConfirm: (reason: string) => void;
 }) {
-  const [reason, setReason] = useState("");
+  const [reason, setReason] = useState(defaultReason);
   const trimmed = reason.trim();
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={onClose}>

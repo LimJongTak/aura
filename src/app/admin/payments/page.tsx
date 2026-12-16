@@ -141,7 +141,11 @@ export default function AdminPaymentsPage() {
             <p className="py-6 text-center text-sm text-muted">학기를 먼저 등록해주세요 (학기 관리).</p>
           </Card>
         ) : tab === "mileage" ? (
-          <MileageTab semester={semester} onShowHistory={setHistoryStudent} />
+          <MileageTab
+            semester={semester}
+            advancedSemesterNames={advancedTargetSemesters.map((s) => s.name)}
+            onShowHistory={setHistoryStudent}
+          />
         ) : (
           <AdvancedTab semester={semester} onShowHistory={setHistoryStudent} />
         )}
@@ -163,6 +167,21 @@ interface MileageRow {
   approvedMileage: number;
   cap: number;
   payment?: ScholarshipPayment;
+  /** 중고급이수자 마일리지 장학금 중복수혜 불가 — 걸린 중고급 이수 신청 학기들. 없으면 지급 대상. */
+  blockedBy?: string[];
+}
+
+const DUPLICATE_BLOCK_LABEL = "중고급이수자 마일리지 장학금 중복수혜 불가";
+
+/**
+ * 중고급 이수자는 이수한 학기에 마일리지 장학금을 함께 받을 수 없다. 마일리지 장학금은 그 해 2학기에
+ * 지급하므로, 같은 해 제1학기 이수자는 받을 수 있고 제2학기 이수자는 그 해 마일리지를 받지 못한다.
+ * 그래서 마일리지 학기 이름의 연도(예: "2026년도" → 2026)와 같은 해의 "제2학기" 신청 학기를 기본으로 막는다.
+ */
+function defaultBlockedAdvancedSemesters(mileageSemester: string, advancedSemesterNames: string[]): string[] {
+  const year = mileageSemester.match(/\d{4}/)?.[0];
+  if (!year) return [];
+  return advancedSemesterNames.filter((name) => name.includes(year) && /(제\s*)?2\s*학기/.test(name));
 }
 
 function suggestSuggestedAmount(row: MileageRow, settings: ConversionSettings | null, semester: string): number {
@@ -172,13 +191,18 @@ function suggestSuggestedAmount(row: MileageRow, settings: ConversionSettings | 
 
 function MileageTab({
   semester,
+  advancedSemesterNames,
   onShowHistory,
 }: {
   semester: string;
+  /** 학기 관리의 중고급 이수 "신청 학기" 이름들 (순서대로) */
+  advancedSemesterNames: string[];
   onShowHistory: (student: { studentId: string; studentName: string }) => void;
 }) {
   const [students, setStudents] = useState<Student[]>([]);
   const [approvedApps, setApprovedApps] = useState<MileageApplication[]>([]);
+  const [advancedApps, setAdvancedApps] = useState<AdvancedApplication[]>([]);
+  const [blockedSemesters, setBlockedSemesters] = useState<Set<string>>(new Set());
   const [settings, setSettings] = useState<ConversionSettings | null>(null);
   const [payments, setPayments] = useState<ScholarshipPayment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -192,15 +216,41 @@ function MileageTab({
 
   useEffect(() => {
     setLoading(true);
-    Promise.all([listAllStudents(), listApprovedMileageApplications(), getConversionSettings()]).then(
-      ([s, apps, conv]) => {
-        setStudents(s);
-        setApprovedApps(apps);
-        setSettings(conv);
-        setLoading(false);
-      }
-    );
+    Promise.all([
+      listAllStudents(),
+      listApprovedMileageApplications(),
+      getConversionSettings(),
+      listApprovedAdvancedApplications(),
+    ]).then(([s, apps, conv, advanced]) => {
+      setStudents(s);
+      setApprovedApps(apps);
+      setSettings(conv);
+      setAdvancedApps(advanced);
+      setLoading(false);
+    });
   }, []);
+
+  // 중복수혜 불가로 막을 중고급 이수 학기 — 마일리지 학기가 바뀌면 기본값(같은 해 제2학기)으로 되돌린다.
+  const advancedSemesterKey = advancedSemesterNames.join("|");
+  useEffect(() => {
+    setBlockedSemesters(new Set(defaultBlockedAdvancedSemesters(semester, advancedSemesterKey ? advancedSemesterKey.split("|") : [])));
+  }, [semester, advancedSemesterKey]);
+
+  /** 승인된 중고급 이수 신청이 있는 학기들 (칩으로 보여줄 것) — 학기 관리 순서, 거기 없는 학기는 뒤에. */
+  const advancedSemestersInUse = useMemo(() => {
+    const present = new Set(advancedApps.map((a) => a.targetSemester));
+    const ordered = advancedSemesterNames.filter((n) => present.has(n));
+    return [...ordered, ...[...present].filter((n) => !ordered.includes(n)).sort()];
+  }, [advancedApps, advancedSemesterNames]);
+
+  function toggleBlockedSemester(name: string) {
+    setBlockedSemesters((prev) => {
+      const next = new Set(prev);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  }
 
   useEffect(() => {
     const unsub = subscribeScholarshipPayments(semester, (list) => setPayments(list.filter((p) => p.type === "mileage")));
@@ -219,27 +269,52 @@ function MileageTab({
       totals.set(app.studentId, (totals.get(app.studentId) ?? 0) + app.mileage);
     }
     const paymentByStudent = new Map(payments.map((p) => [p.studentId, p]));
-    return students
-      .filter((s) => (totals.get(s.studentId) ?? 0) > 0)
-      .map((student) => ({
-        student,
-        approvedMileage: totals.get(student.studentId) ?? 0,
-        cap: computeSemesterCap(student),
-        payment: paymentByStudent.get(student.studentId),
-      }))
-      .sort((a, b) => b.approvedMileage - a.approvedMileage);
-  }, [students, approvedApps, payments, semester]);
+    const blockedByStudent = new Map<string, string[]>();
+    for (const a of advancedApps) {
+      if (!blockedSemesters.has(a.targetSemester)) continue;
+      const list = blockedByStudent.get(a.studentId) ?? [];
+      if (!list.includes(a.targetSemester)) list.push(a.targetSemester);
+      blockedByStudent.set(a.studentId, list);
+    }
+    return (
+      students
+        .filter((s) => (totals.get(s.studentId) ?? 0) > 0)
+        .map((student) => ({
+          student,
+          approvedMileage: totals.get(student.studentId) ?? 0,
+          cap: computeSemesterCap(student),
+          payment: paymentByStudent.get(student.studentId),
+          blockedBy: blockedByStudent.get(student.studentId),
+        }))
+        // 지급 대상을 먼저, 중복수혜 불가 학생은 맨 아래로
+        .sort((a, b) => Number(!!a.blockedBy) - Number(!!b.blockedBy) || b.approvedMileage - a.approvedMileage)
+    );
+  }, [students, approvedApps, payments, semester, advancedApps, blockedSemesters]);
+
+  /** 실제 지급 대상 (중복수혜 불가 학생 제외) — 계산기·일괄 처리·엑셀은 이 목록만 쓴다. */
+  const eligibleRows = useMemo(() => rows.filter((r) => !r.blockedBy), [rows]);
+  const blockedRows = useMemo(() => rows.filter((r) => r.blockedBy), [rows]);
+
+  // 중복수혜 불가가 된 학생의 선택은 지운다.
+  useEffect(() => {
+    setSelected((prev) => {
+      const blocked = new Set(blockedRows.map((r) => r.student.studentId));
+      const next = new Set([...prev].filter((id) => !blocked.has(id)));
+      return next.size === prev.size ? prev : next;
+    });
+  }, [blockedRows]);
 
   function effectiveAmount(row: MileageRow): number {
     if (row.student.studentId in amountOverrides) return amountOverrides[row.student.studentId];
     if (row.payment) return row.payment.amount;
+    if (row.blockedBy) return 0;
     return suggestSuggestedAmount(row, settings, semester);
   }
 
-  const totalMileage = useMemo(() => rows.reduce((sum, r) => sum + r.approvedMileage, 0), [rows]);
+  const totalMileage = useMemo(() => eligibleRows.reduce((sum, r) => sum + r.approvedMileage, 0), [eligibleRows]);
   const totalAtPerPointRate = useMemo(
-    () => rows.reduce((sum, r) => sum + Math.min(Math.round(r.approvedMileage * perPointAmount), r.cap), 0),
-    [rows, perPointAmount]
+    () => eligibleRows.reduce((sum, r) => sum + Math.min(Math.round(r.approvedMileage * perPointAmount), r.cap), 0),
+    [eligibleRows, perPointAmount]
   );
 
   function handleApplyBudget() {
@@ -250,7 +325,7 @@ function MileageTab({
   function handleBulkApplyPerPoint() {
     if (!perPointAmount || perPointAmount <= 0) return;
     const next: Record<string, number> = {};
-    for (const row of rows) {
+    for (const row of eligibleRows) {
       next[row.student.studentId] = Math.min(Math.round(row.approvedMileage * perPointAmount), row.cap);
     }
     setAmountOverrides((prev) => ({ ...prev, ...next }));
@@ -258,16 +333,16 @@ function MileageTab({
 
   function handleBulkApplyZero() {
     const next: Record<string, number> = {};
-    for (const row of rows) {
+    for (const row of eligibleRows) {
       next[row.student.studentId] = 0;
     }
     setAmountOverrides((prev) => ({ ...prev, ...next }));
   }
 
-  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.student.studentId));
+  const allSelected = eligibleRows.length > 0 && eligibleRows.every((r) => selected.has(r.student.studentId));
 
   function toggleAll() {
-    setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.student.studentId)));
+    setSelected(allSelected ? new Set() : new Set(eligibleRows.map((r) => r.student.studentId)));
   }
 
   function toggleOne(studentId: string) {
@@ -280,6 +355,10 @@ function MileageTab({
   }
 
   async function payOne(row: MileageRow) {
+    if (row.blockedBy) {
+      setError(`${row.student.name} 학생은 ${row.blockedBy.join(", ")} 중고급 이수자라 ${DUPLICATE_BLOCK_LABEL}입니다.`);
+      return;
+    }
     const amount = effectiveAmount(row);
     if (!amount || amount <= 0) {
       setError(`${row.student.name} 학생의 지급 금액을 입력해주세요.`);
@@ -314,7 +393,7 @@ function MileageTab({
   }
 
   async function payBulk() {
-    const targets = rows.filter((r) => selected.has(r.student.studentId));
+    const targets = eligibleRows.filter((r) => selected.has(r.student.studentId));
     if (targets.length === 0) return;
     const missing = targets.filter((r) => !(effectiveAmount(r) > 0));
     if (missing.length > 0) {
@@ -361,7 +440,8 @@ function MileageTab({
   }
 
   async function handleExport() {
-    const targets = selected.size > 0 ? rows.filter((r) => selected.has(r.student.studentId)) : rows;
+    // 중복수혜 불가 학생은 지급 명단(엑셀)에서 뺀다.
+    const targets = selected.size > 0 ? eligibleRows.filter((r) => selected.has(r.student.studentId)) : eligibleRows;
     setExporting(true);
     setError(null);
     try {
@@ -458,13 +538,20 @@ function MileageTab({
       <Card className="overflow-x-auto p-0">
         <div className="flex flex-col gap-2 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted">
-            {semester} 기준 승인 마일리지가 있는 학생 {rows.length}명
+            {semester} 기준 승인 마일리지가 있는 학생 {rows.length}명 · 지급 대상 {eligibleRows.length}명
+            {blockedRows.length > 0 && <span className="font-semibold text-danger"> · 중복수혜 불가 {blockedRows.length}명</span>}
             {settings?.isFinalized && settings.appliedSemester === semester && settings.conversionRate && (
               <span> · 확정 환산율 1점당 {formatWon(settings.conversionRate)} (금액은 자동으로 미리 채워집니다)</span>
             )}
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" size="sm" onClick={handleExport} loading={exporting} disabled={rows.length === 0}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExport}
+              loading={exporting}
+              disabled={eligibleRows.length === 0}
+            >
               <Download size={15} /> {selected.size > 0 ? `선택한 ${selected.size}명 엑셀 다운로드` : "전체 엑셀 다운로드"}
             </Button>
             {selected.size > 0 && (
@@ -474,6 +561,33 @@ function MileageTab({
             )}
           </div>
         </div>
+        {advancedSemestersInUse.length > 0 && (
+          <div className="border-b border-border bg-danger-light/30 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-semibold text-foreground">중복수혜 불가 · 중고급 이수 학기</span>
+              {advancedSemestersInUse.map((name) => {
+                const on = blockedSemesters.has(name);
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => toggleBlockedSemester(name)}
+                    aria-pressed={on}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      on ? "bg-danger text-white" : "border border-border bg-white text-muted hover:border-danger hover:text-danger"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-[11px] text-muted">
+              켜 둔 학기에 중고급 이수가 승인된 학생은 {semester} 마일리지 장학금을 받을 수 없어 지급 대상·계산기·엑셀에서
+              빠집니다. 기본으로 같은 해 제2학기 이수자가 켜져요(제1학기 이수자는 2학기에 마일리지 장학금을 받을 수 있어요).
+            </p>
+          </div>
+        )}
         {error && <p className="border-b border-border px-4 py-2 text-sm font-medium text-danger">{error}</p>}
 
         {loading ? (
@@ -498,35 +612,61 @@ function MileageTab({
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr key={row.student.studentId} className="border-b border-border last:border-0">
+                <tr
+                  key={row.student.studentId}
+                  className={`border-b border-border last:border-0 ${row.blockedBy ? "bg-surface/60 text-muted" : ""}`}
+                >
                   <td className="px-4 py-2.5">
                     <input
                       type="checkbox"
                       checked={selected.has(row.student.studentId)}
                       onChange={() => toggleOne(row.student.studentId)}
+                      disabled={!!row.blockedBy}
+                      title={row.blockedBy ? DUPLICATE_BLOCK_LABEL : undefined}
                     />
                   </td>
                   <td className="px-4 py-2.5">{row.student.studentId}</td>
                   <td className="px-4 py-2.5 font-semibold">{row.student.name}</td>
-                  <td className="px-4 py-2.5 text-right font-bold text-primary-dark">{row.approvedMileage}점</td>
+                  <td className={`px-4 py-2.5 text-right font-bold ${row.blockedBy ? "" : "text-primary-dark"}`}>
+                    {row.approvedMileage}점
+                  </td>
                   <td className="px-4 py-2.5 text-right text-muted">{formatWon(row.cap)}</td>
                   <td className="px-4 py-2.5">
-                    <NumberInput
-                      value={effectiveAmount(row)}
-                      onChange={(n) => setAmountOverrides((prev) => ({ ...prev, [row.student.studentId]: n }))}
-                      className={`w-32 ${effectiveAmount(row) > row.cap ? "text-danger" : ""}`}
-                    />
-                    {effectiveAmount(row) > row.cap && (
-                      <p className="mt-1 text-[11px] font-semibold text-danger">한도 초과</p>
+                    {row.blockedBy && !row.payment ? (
+                      <span className="text-xs">지급 안 함</span>
+                    ) : (
+                      <>
+                        <NumberInput
+                          value={effectiveAmount(row)}
+                          onChange={(n) => setAmountOverrides((prev) => ({ ...prev, [row.student.studentId]: n }))}
+                          className={`w-32 ${effectiveAmount(row) > row.cap ? "text-danger" : ""}`}
+                        />
+                        {effectiveAmount(row) > row.cap && (
+                          <p className="mt-1 text-[11px] font-semibold text-danger">한도 초과</p>
+                        )}
+                      </>
                     )}
                   </td>
                   <td className="px-4 py-2.5">
-                    {row.payment ? (
-                      <Badge tone="success" title={new Date(row.payment.paidAt).toLocaleString("ko-KR")}>
-                        지급완료 · {formatWon(row.payment.amount)}
-                      </Badge>
-                    ) : (
-                      <Badge tone="muted">미지급</Badge>
+                    <div className="flex flex-wrap gap-1">
+                      {row.blockedBy && (
+                        <Badge tone="danger" title={`${row.blockedBy.join(", ")} 중고급 이수자`}>
+                          중고급이수자 중복수혜 불가
+                        </Badge>
+                      )}
+                      {row.payment ? (
+                        <Badge
+                          tone={row.blockedBy ? "warning" : "success"}
+                          title={new Date(row.payment.paidAt).toLocaleString("ko-KR")}
+                        >
+                          {row.blockedBy ? "지급완료됨 · 확인 필요" : "지급완료"} · {formatWon(row.payment.amount)}
+                        </Badge>
+                      ) : (
+                        !row.blockedBy && <Badge tone="muted">미지급</Badge>
+                      )}
+                    </div>
+                    {row.blockedBy && (
+                      <p className="mt-1 text-[11px]">{row.blockedBy.join(", ")} 중고급 이수</p>
                     )}
                   </td>
                   <td className="px-4 py-2.5">
@@ -544,7 +684,7 @@ function MileageTab({
                         <Button variant="outline" size="sm" onClick={() => cancel(row)} disabled={busy}>
                           취소
                         </Button>
-                      ) : (
+                      ) : row.blockedBy ? null : (
                         <Button size="sm" onClick={() => payOne(row)} disabled={busy}>
                           지급완료 처리
                         </Button>

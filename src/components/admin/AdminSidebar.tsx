@@ -28,6 +28,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Table2,
+  Undo2,
   UserPlus,
   Users,
   Wallet,
@@ -86,6 +87,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/admin/advanced-tracks", label: "트랙 · 신청 관리", icon: BookOpen },
       { href: "/admin/advanced-completers", label: "이수자 명단", icon: Award },
+      { href: "/admin/immersive-recall", label: "몰입형 마일리지 회수", icon: Undo2 },
       { href: "/admin/certificates", label: "이수증 관리", icon: FileBadge },
     ],
   },
