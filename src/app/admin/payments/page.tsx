@@ -23,6 +23,7 @@ import {
 import { exportAdvancedPaymentExcel, exportMileagePaymentExcel } from "@/lib/excel/scholarshipPaymentsExport";
 import { exportBankAccountsForPayment } from "@/lib/firestore/bankAccounts";
 import { issueCertificates } from "@/lib/firestore/certificates";
+import { isPendingImmersiveRecall } from "@/lib/admin/immersiveRecall";
 import {
   ADVANCED_SCHOLARSHIP_AMOUNT,
   type AdvancedApplication,
@@ -164,7 +165,12 @@ export default function AdminPaymentsPage() {
 
 interface MileageRow {
   student: Student;
+  /** 지금 승인된(회수 안 된) 마일리지 합계 */
   approvedMileage: number;
+  /** 아직 회수하지 않은 몰입형(부트캠프) 마일리지 중 중고급 이수자 것 — 회수 예정 점수 */
+  recallableMileage: number;
+  /** 계산 기준 마일리지 — "몰입형 마일리지 회수 적용"이 켜져 있으면 회수 예정 점수를 뺀 값 */
+  calcMileage: number;
   cap: number;
   payment?: ScholarshipPayment;
   /** 중고급이수자 마일리지 장학금 중복수혜 불가 — 걸린 중고급 이수 신청 학기들. 없으면 지급 대상. */
@@ -186,7 +192,7 @@ function defaultBlockedAdvancedSemesters(mileageSemester: string, advancedSemest
 
 function suggestSuggestedAmount(row: MileageRow, settings: ConversionSettings | null, semester: string): number {
   if (!settings?.isFinalized || settings.appliedSemester !== semester || !settings.conversionRate) return 0;
-  return Math.min(Math.round(row.approvedMileage * settings.conversionRate), row.cap);
+  return Math.min(Math.round(row.calcMileage * settings.conversionRate), row.cap);
 }
 
 function MileageTab({
@@ -213,6 +219,8 @@ function MileageTab({
   const [error, setError] = useState<string | null>(null);
   const [budgetInput, setBudgetInput] = useState(0);
   const [perPointAmount, setPerPointAmount] = useState(0);
+  /** 몰입형 마일리지를 실제로 회수하기 전에, 회수했다고 치고 총 마일리지·점당 금액을 계산해 본다. */
+  const [applyImmersiveRecall, setApplyImmersiveRecall] = useState(false);
 
   useEffect(() => {
     setLoading(true);
@@ -263,10 +271,15 @@ function MileageTab({
   }, [semester]);
 
   const rows = useMemo<MileageRow[]>(() => {
+    const advancedStudentIds = new Set(advancedApps.map((a) => a.studentId));
     const totals = new Map<string, number>();
+    const recallable = new Map<string, number>();
     for (const app of approvedApps) {
       if (app.recalled || app.semester !== semester) continue;
       totals.set(app.studentId, (totals.get(app.studentId) ?? 0) + app.mileage);
+      if (isPendingImmersiveRecall(app, advancedStudentIds)) {
+        recallable.set(app.studentId, (recallable.get(app.studentId) ?? 0) + app.mileage);
+      }
     }
     const paymentByStudent = new Map(payments.map((p) => [p.studentId, p]));
     const blockedByStudent = new Map<string, string[]>();
@@ -279,17 +292,29 @@ function MileageTab({
     return (
       students
         .filter((s) => (totals.get(s.studentId) ?? 0) > 0)
-        .map((student) => ({
-          student,
-          approvedMileage: totals.get(student.studentId) ?? 0,
-          cap: computeSemesterCap(student),
-          payment: paymentByStudent.get(student.studentId),
-          blockedBy: blockedByStudent.get(student.studentId),
-        }))
+        .map((student) => {
+          const approvedMileage = totals.get(student.studentId) ?? 0;
+          const recallableMileage = recallable.get(student.studentId) ?? 0;
+          return {
+            student,
+            approvedMileage,
+            recallableMileage,
+            calcMileage: applyImmersiveRecall ? approvedMileage - recallableMileage : approvedMileage,
+            cap: computeSemesterCap(student),
+            payment: paymentByStudent.get(student.studentId),
+            blockedBy: blockedByStudent.get(student.studentId),
+          };
+        })
         // 지급 대상을 먼저, 중복수혜 불가 학생은 맨 아래로
-        .sort((a, b) => Number(!!a.blockedBy) - Number(!!b.blockedBy) || b.approvedMileage - a.approvedMileage)
+        .sort((a, b) => Number(!!a.blockedBy) - Number(!!b.blockedBy) || b.calcMileage - a.calcMileage)
     );
-  }, [students, approvedApps, payments, semester, advancedApps, blockedSemesters]);
+  }, [students, approvedApps, payments, semester, advancedApps, blockedSemesters, applyImmersiveRecall]);
+
+  /** 지급 대상 가운데 아직 회수하지 않은 몰입형 마일리지가 있는 학생 수와 점수 합 */
+  const recallSummary = useMemo(() => {
+    const withRecall = rows.filter((r) => !r.blockedBy && r.recallableMileage > 0);
+    return { students: withRecall.length, points: withRecall.reduce((sum, r) => sum + r.recallableMileage, 0) };
+  }, [rows]);
 
   /** 실제 지급 대상 (중복수혜 불가 학생 제외) — 계산기·일괄 처리·엑셀은 이 목록만 쓴다. */
   const eligibleRows = useMemo(() => rows.filter((r) => !r.blockedBy), [rows]);
@@ -311,9 +336,14 @@ function MileageTab({
     return suggestSuggestedAmount(row, settings, semester);
   }
 
-  const totalMileage = useMemo(() => eligibleRows.reduce((sum, r) => sum + r.approvedMileage, 0), [eligibleRows]);
+  const totalMileage = useMemo(() => eligibleRows.reduce((sum, r) => sum + r.calcMileage, 0), [eligibleRows]);
+  /** 회수 적용 전 총 마일리지 (비교용) */
+  const totalApprovedMileage = useMemo(
+    () => eligibleRows.reduce((sum, r) => sum + r.approvedMileage, 0),
+    [eligibleRows]
+  );
   const totalAtPerPointRate = useMemo(
-    () => eligibleRows.reduce((sum, r) => sum + Math.min(Math.round(r.approvedMileage * perPointAmount), r.cap), 0),
+    () => eligibleRows.reduce((sum, r) => sum + Math.min(Math.round(r.calcMileage * perPointAmount), r.cap), 0),
     [eligibleRows, perPointAmount]
   );
 
@@ -326,7 +356,7 @@ function MileageTab({
     if (!perPointAmount || perPointAmount <= 0) return;
     const next: Record<string, number> = {};
     for (const row of eligibleRows) {
-      next[row.student.studentId] = Math.min(Math.round(row.approvedMileage * perPointAmount), row.cap);
+      next[row.student.studentId] = Math.min(Math.round(row.calcMileage * perPointAmount), row.cap);
     }
     setAmountOverrides((prev) => ({ ...prev, ...next }));
   }
@@ -452,7 +482,7 @@ function MileageTab({
           studentId: r.student.studentId,
           studentName: r.student.name,
           department: r.student.department,
-          approvedMileage: r.approvedMileage,
+          approvedMileage: r.calcMileage,
           amount: effectiveAmount(r),
           paid: !!r.payment,
           bank: bankAccounts[r.student.studentId],
@@ -473,6 +503,24 @@ function MileageTab({
           점당 금액을 정하고 &quot;전체 적용&quot;을 누르면, 아래 표의 지급 금액이 모두 &quot;마일리지 × 점당
           금액&quot;(학기 한도 이내)으로 다시 채워집니다. 점당 금액을 바꿔가며 여러 번 눌러 비교해볼 수 있어요.
         </p>
+        <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl border border-border px-3 py-2.5">
+          <input
+            type="checkbox"
+            checked={applyImmersiveRecall}
+            onChange={(e) => setApplyImmersiveRecall(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span className="text-sm">
+            <span className="font-semibold text-foreground">몰입형 마일리지 회수 적용해서 계산</span>
+            <span className="mt-0.5 block text-xs text-muted">
+              {recallSummary.students > 0
+                ? `중고급 이수자 ${recallSummary.students}명의 아직 회수하지 않은 부트캠프 마일리지 ${recallSummary.points.toLocaleString("ko-KR")}점을 빼고 총 마일리지·점당 금액·지급 금액을 계산해요.`
+                : "지급 대상 중 아직 회수하지 않은 중고급 이수자의 부트캠프 마일리지가 없어요."}{" "}
+              켜고 끈 뒤에는 &quot;전체 적용&quot;을 다시 눌러야 표의 지급 금액이 바뀌어요. 실제 회수는 하지 않아요 —
+              회수는 &quot;몰입형 마일리지 회수&quot; 화면에서 해주세요.
+            </span>
+          </span>
+        </label>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-muted">학기 총 예산 (원)</label>
@@ -489,7 +537,16 @@ function MileageTab({
                 점당 금액 계산
               </Button>
             </div>
-            <p className="mt-1 text-[11px] text-muted">총 마일리지 {totalMileage.toLocaleString("ko-KR")}점 기준</p>
+            <p className="mt-1 text-[11px] text-muted">
+              총 마일리지 {totalMileage.toLocaleString("ko-KR")}점 기준
+              {applyImmersiveRecall && totalApprovedMileage !== totalMileage && (
+                <span className="font-semibold text-danger">
+                  {" "}
+                  (회수 적용 전 {totalApprovedMileage.toLocaleString("ko-KR")}점 · −
+                  {(totalApprovedMileage - totalMileage).toLocaleString("ko-KR")}점)
+                </span>
+              )}
+            </p>
           </div>
           <div>
             <label className="mb-1.5 block text-xs font-semibold text-muted">점당 금액 (원)</label>
@@ -628,7 +685,14 @@ function MileageTab({
                   <td className="px-4 py-2.5">{row.student.studentId}</td>
                   <td className="px-4 py-2.5 font-semibold">{row.student.name}</td>
                   <td className={`px-4 py-2.5 text-right font-bold ${row.blockedBy ? "" : "text-primary-dark"}`}>
-                    {row.approvedMileage}점
+                    {row.calcMileage}점
+                    {row.recallableMileage > 0 && (
+                      <p className="mt-0.5 whitespace-nowrap text-[11px] font-semibold text-danger">
+                        {applyImmersiveRecall
+                          ? `회수 적용 −${row.recallableMileage}점 (원래 ${row.approvedMileage}점)`
+                          : `몰입형 회수 예정 ${row.recallableMileage}점`}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-2.5 text-right text-muted">{formatWon(row.cap)}</td>
                   <td className="px-4 py-2.5">
