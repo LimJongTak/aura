@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CircleHelp, ExternalLink, Inbox, Menu, PanelLeft, Search } from "lucide-react";
+import { CircleHelp, ExternalLink, House, Inbox, Menu, PanelLeft, Search } from "lucide-react";
 import { useAdminPendingCounts, type AdminPendingCounts } from "@/lib/auth/useAdminPendingCounts";
 import {
   type AdminNavCategory,
@@ -157,6 +157,16 @@ export function AdminShell({
               <ExternalLink size={15} className="text-muted" /> 학생 화면 보기
             </a>
           </ConsoleAccountMenu>
+          {/* 메인 헤더의 "관리자" 버튼과 같은 자리 — 휴대폰에서는 아이콘만 보인다 */}
+          <Link
+            href="/"
+            aria-label="메인"
+            title="메인 화면으로"
+            className="ml-1 flex h-9 w-9 shrink-0 items-center justify-center whitespace-nowrap rounded-full bg-primary text-sm font-semibold text-white transition hover:bg-primary-dark sm:w-auto sm:px-4"
+          >
+            <House size={17} className="sm:hidden" />
+            <span className="hidden sm:inline">메인</span>
+          </Link>
         </div>
       </header>
 

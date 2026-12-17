@@ -74,7 +74,7 @@ export function ConsolePlainShell({
       <header className="flex h-14 items-center justify-between border-b border-border bg-white px-4">
         <ConsoleBrand href={brandHref} label={brandLabel} />
         <Link href="/" className="text-xs font-semibold text-muted hover:text-foreground">
-          홈페이지로
+          메인
         </Link>
       </header>
       {children}
