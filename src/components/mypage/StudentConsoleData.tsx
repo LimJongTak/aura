@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth, firebaseConfigured } from "@/lib/firebase/client";
 import { listAdvancedApplicationsForStudent } from "@/lib/firestore/advancedApplications";
 import { getMyBankAccount } from "@/lib/firestore/bankAccounts";
 import { getConversionSettings } from "@/lib/firestore/conversionSettings";
@@ -96,6 +98,13 @@ async function loadConsoleData(student: Student, isPreview: boolean): Promise<St
  *  다시 들어오면 이 내용을 먼저 보여주고 최신 내용으로 바꾼다. 학생이 다르면 쓰지 않는다. */
 let lastLoaded: { key: string; data: StudentConsoleData } | null = null;
 
+// 공용 PC에 개인정보가 남지 않게, 로그아웃하면(다른 탭에서 한 경우·세션이 끊긴 경우 포함) 바로 지운다.
+if (firebaseConfigured && typeof window !== "undefined") {
+  onAuthStateChanged(auth, (user) => {
+    if (!user) lastLoaded = null;
+  });
+}
+
 /** 마이페이지 콘솔의 화면들이 함께 쓰는 학생 데이터. 레이아웃에 있어서 메뉴를 옮겨 다녀도 다시 불러오지 않는다. */
 export function StudentConsoleProvider({
   student,
@@ -128,7 +137,7 @@ export function StudentConsoleProvider({
   }, [student, isPreview, version]);
 
   useEffect(() => {
-    if (data) lastLoaded = { key: cacheKey, data };
+    if (data && auth.currentUser) lastLoaded = { key: cacheKey, data };
   }, [data, cacheKey]);
 
   const reload = useCallback(() => setVersion((v) => v + 1), []);

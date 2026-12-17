@@ -1,8 +1,10 @@
 import type { NextConfig } from "next";
 
-// CSP는 연결 대상(connect-src)은 제한하지 않는다 — Firebase Auth/Firestore/Storage/Functions가
-// 여러 googleapis.com 호스트로 XHR을 보내 허용 목록이 얕지 않아, 잘못 막으면 조용히 로그인/제출이
-// 깨진다. 스크립트는 이 사이트에서 내려준 것만 실행되게 한다(script-src 'self') — 외부 스크립트를
+// 연결 대상(connect-src)과 이미지 출처(img-src)는 이 사이트가 실제로 쓰는 곳만 허용한다 — 악성 스크립트가 실행되더라도
+// 데이터를 fetch나 이미지 주소로 외부 서버에 보내지 못하게 한다. 새 Firebase 제품·외부 API·외부 이미지를 쓰게 되면
+// 여기에 추가해야 한다(빠뜨리면 브라우저 콘솔에 "violates ... Content Security Policy"가 찍히고 그 기능만 실패한다).
+//
+// 스크립트는 이 사이트에서 내려준 것만 실행되게 한다(script-src 'self') — 외부 스크립트를
 // 쓰는 곳이 없어서, XSS가 생기더라도 외부 서버의 악성 스크립트를 불러오지 못한다.
 //
 // 'unsafe-inline'은 남긴다: Next.js가 정적 페이지에 인라인 스크립트(RSC 데이터)를 넣는데, 이를 허용하는 다른 방법은
@@ -22,9 +24,24 @@ const recaptcha =
   : "";
 const authDomain = process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN ? ` https://${process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN}` : "";
 
+// Auth(로그인·토큰 갱신), Firestore, Storage, App Check, 그리고 이 프로젝트의 Cloud Functions(지역은 lib/firebase/client.ts와 같다)
+const firebaseHosts = [
+  "identitytoolkit.googleapis.com",
+  "securetoken.googleapis.com",
+  "firestore.googleapis.com",
+  "firebasestorage.googleapis.com",
+  "content-firebaseappcheck.googleapis.com",
+  `asia-northeast3-${process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID}.cloudfunctions.net`,
+]
+  .map((host) => ` https://${host}`)
+  .join("");
+
 const contentSecurityPolicy = [
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${recaptcha}`,
   "script-src-attr 'none'",
+  // 개발 서버의 자동 새로고침은 웹소켓(ws:)을 쓴다.
+  `connect-src 'self'${firebaseHosts}${recaptcha}${isDev ? " ws:" : ""}`,
+  `img-src 'self' data: blob: https://firebasestorage.googleapis.com${recaptcha}`,
   `frame-src 'self'${authDomain}${recaptcha ? " https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/" : ""}`,
   "object-src 'none'",
   "base-uri 'self'",
