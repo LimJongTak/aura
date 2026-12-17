@@ -51,9 +51,9 @@ const AUDIENCES: { key: Audience; label: string; desc: string; icon: typeof User
 
 const LINK_SHORTCUTS: { label: string; href: string }[] = [
   { label: "마이페이지", href: "/mypage" },
-  { label: "마일리지 신청", href: "/apply" },
+  { label: "마일리지 신청", href: "/mypage/mileage/apply" },
   { label: "프로그램 목록", href: "/programs" },
-  { label: "이수요건 확인", href: "/apply-advanced/eligibility-check" },
+  { label: "이수요건 확인", href: "/mypage/advanced/eligibility" },
   { label: "공지사항", href: "/announcements" },
 ];
 
@@ -90,7 +90,7 @@ const PRESETS: { key: string; label: string; icon: typeof Users; draft: Partial<
       category: "정보 등록",
       title: "휴대전화번호를 등록해주세요",
       body: "프로그램 확정·장학금 지급 안내를 받으려면 마이페이지에서 휴대전화번호를 등록해주세요.",
-      link: "/mypage",
+      link: "/mypage/profile",
     },
   },
   {
@@ -102,7 +102,7 @@ const PRESETS: { key: string; label: string; icon: typeof Users; draft: Partial<
       category: "정보 등록",
       title: "장학금 수령 계좌를 등록해주세요",
       body: "마일리지 장학금을 받으려면 마이페이지에서 수령 계좌를 등록해주세요. 계좌가 없으면 지급이 늦어질 수 있어요.",
-      link: "/mypage",
+      link: "/mypage/profile",
     },
   },
   {
@@ -114,7 +114,7 @@ const PRESETS: { key: string; label: string; icon: typeof Users; draft: Partial<
       category: "마일리지",
       title: "마일리지 신청 기간이에요",
       body: "이번 학기에 참여한 활동을 마일리지로 신청해주세요. 신청 기간이 지나면 접수할 수 없어요.",
-      link: "/apply",
+      link: "/mypage/mileage/apply",
     },
   },
 ];
@@ -554,7 +554,7 @@ function SendPanel({
       </div>
 
       {/* 미리보기 + 보내기 */}
-      <div className="lg:sticky lg:top-24 lg:self-start">
+      <div className="lg:sticky lg:top-20 lg:self-start">
         <Card className="flex flex-col gap-4">
           <p className="flex items-center gap-1.5 text-sm font-bold text-foreground">
             <Bell size={15} className="text-primary" /> 학생에게 이렇게 보여요

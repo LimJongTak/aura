@@ -31,7 +31,7 @@ function limitText(info: MyCertificatesInfo, c: MyCertificate) {
     : "내려받기 횟수를 모두 사용했어요. 사업단에 문의해주세요.";
 }
 
-/** 마이페이지 "중고급 이수" 탭의 이수증 목록 — 발급된 이수증이 있을 때만 보인다. */
+/** 마이페이지 "중고급 이수 현황" 화면의 이수증 목록 — 발급된 이수증이 있을 때만 보인다. */
 export function MyCertificatesSection() {
   const [info, setInfo] = useState<MyCertificatesInfo | null>(null);
   const [target, setTarget] = useState<MyCertificate | null>(null);
@@ -129,7 +129,7 @@ function DownloadModal({
 
   // 등록이 안 돼 있어 통과할 수 없는 항목은 미리 알려준다.
   const blockers = [
-    v.phoneLast4 && !info.hasPhone ? "휴대전화번호가 등록되어 있지 않아요. 마이페이지 상단에서 먼저 등록해주세요." : null,
+    v.phoneLast4 && !info.hasPhone ? "휴대전화번호가 등록되어 있지 않아요. “내 정보”에서 먼저 등록해주세요." : null,
     v.birthDate && !info.hasBirthDate ? "생년월일이 등록되어 있지 않아요. 사업단(061-750-5396)에 문의해주세요." : null,
   ].filter((x): x is string => !!x);
 

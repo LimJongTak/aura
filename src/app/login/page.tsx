@@ -51,7 +51,7 @@ export default function LoginPage() {
       } else {
         // 프로그램 상세 등에서 넘어온 경우 원래 페이지로 돌려보낸다. 외부 주소로의 이동은 막는다.
         const next = new URLSearchParams(window.location.search).get("next");
-        router.push(next && /^\/(?![/\\])/.test(next) ? next : "/mypage");
+        router.push(next && /^\/(?![/\\])/.test(next) ? next : "/");
       }
     } catch (err) {
       // 서버가 보낸 안내(남은 횟수·잠금·승인 대기 등)를 그대로 보여준다.

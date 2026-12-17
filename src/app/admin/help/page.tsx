@@ -12,7 +12,7 @@ export default function AdminHelpPage() {
 
   return (
     <div>
-      <PageHeader title="사용법 안내" description="사이드바 메뉴 순서대로 묶었어요. 기능별 카드를 눌러 사용 방법을 확인하세요. 각 화면 제목 옆의 ‘사용법’ 버튼으로도 바로 볼 수 있어요." />
+      <PageHeader title="사용법 안내" description="왼쪽 메뉴의 카테고리별로 묶었어요. 기능별 카드를 눌러 사용 방법을 확인하세요. 각 화면 제목 옆의 ‘사용법’ 버튼으로도 바로 볼 수 있어요." />
 
       <Card className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>

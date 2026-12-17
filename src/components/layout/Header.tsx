@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ChevronDown, ChevronRight, Menu, X } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, House, Menu, UserRound, X } from "lucide-react";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { useStudentSession } from "@/lib/auth/useStudentSession";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
+import { CountDot } from "@/components/console/parts";
+import { useUnreadNotificationCount } from "@/components/notifications/useUnreadNotificationCount";
 import { subscribeNavMenuGroups } from "@/lib/firestore/navMenus";
 import type { NavMenuGroup } from "@/types/models";
 import { cn } from "@/lib/utils/cn";
@@ -66,6 +68,14 @@ function isUnder(pathname: string, href: string) {
   return pathname === href || (href !== "/" && pathname.startsWith(`${href}/`));
 }
 
+/** 마이페이지 안에서는 상단 메뉴의 신청 링크를 같은 기능의 콘솔 화면으로 연결해, 콘솔을 벗어나지 않게 한다. */
+const MY_PAGE_ROUTES: Record<string, string> = {
+  "/apply": "/mypage/mileage/apply",
+  "/apply-advanced": "/mypage/advanced/apply",
+  "/apply-advanced/eligibility-check": "/mypage/advanced/eligibility",
+  "/programs/my": "/mypage/programs",
+};
+
 export function Header() {
   const pathname = usePathname();
   const router = useRouter();
@@ -77,15 +87,28 @@ export function Header() {
   // 옮기면 그쪽 내용으로 바로 바뀐다 — 한 번에 하나만 열려 있는 공유 상태다.
   const [openGroupId, setOpenGroupId] = useState<string | null>(null);
   const [mobileOpenGroupId, setMobileOpenGroupId] = useState<string | null>(null);
-  const [navGroups, setNavGroups] = useState<NavMenuGroup[]>(DEFAULT_NAV_GROUPS);
+  const [savedGroups, setSavedGroups] = useState<NavMenuGroup[]>(DEFAULT_NAV_GROUPS);
   const navRef = useRef<HTMLElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const sessionLoading = loading || adminLoading;
+  const inMyPage = isUnder(pathname, "/mypage");
+  const navGroups = inMyPage
+    ? savedGroups.map((g) => ({
+        ...g,
+        items: g.items.map((item) => ({ ...item, href: MY_PAGE_ROUTES[item.href] ?? item.href })),
+      }))
+    : savedGroups;
+  // 메인에서는 "마이페이지", 마이페이지에서는 "메인" — 같은 자리의 버튼 하나로 두 화면을 오간다.
+  const switchLink = inMyPage
+    ? { href: "/", label: "메인", Icon: House }
+    : { href: "/mypage", label: "마이페이지", Icon: UserRound };
+  const showStudent = !sessionLoading && !!user && !!student;
+  const unread = useUnreadNotificationCount(inMyPage && student && !student.mustChangePassword ? student.studentId : null);
 
   useEffect(() => {
     const unsub = subscribeNavMenuGroups((groups) => {
-      if (groups.length > 0) setNavGroups(groups);
+      if (groups.length > 0) setSavedGroups(groups);
     });
     return () => unsub();
   }, []);
@@ -143,10 +166,22 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border/70 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex h-[68px] max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div
+        className={cn(
+          "mx-auto flex h-[68px] items-center justify-between gap-2 px-4 sm:gap-4 sm:px-6",
+          // 마이페이지는 왼쪽 메뉴가 화면 끝에 붙으므로 로고도 왼쪽 끝에 맞춘다.
+          !inMyPage && "max-w-6xl"
+        )}
+      >
         <Link href="/" className="flex shrink-0 items-center gap-2.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/scnu-logo.png" alt="국립순천대학교" className="h-8 w-auto sm:h-9" />
+          <img src="/scnu-logo.png" alt="국립순천대학교"
+            className={cn(
+              "h-8 w-auto sm:h-9",
+              // 휴대폰에서 바로가기 버튼 자리를 내려고 로고의 심벌만 보여준다.
+              showStudent && "max-sm:w-8 max-sm:object-cover max-sm:object-left"
+            )}
+          />
           <span className="hidden h-6 w-px bg-border lg:block" />
           <span className="whitespace-nowrap text-sm font-bold tracking-tight text-foreground sm:text-base md:hidden lg:inline">
             AI인재양성부트캠프사업단
@@ -189,12 +224,26 @@ export function Header() {
           <div className="hidden shrink-0 items-center gap-1.5 md:flex">
             {user && student ? (
               <>
-                <span className="mr-1 text-sm font-semibold text-muted">{student.name || student.studentId}님</span>
+                {/* 태블릿 폭에서는 메뉴와 버튼이 넘치지 않게 이름을 뺀다 */}
+                <span className="mr-1 hidden text-sm font-semibold text-muted lg:inline">
+                  {student.name || student.studentId}님
+                </span>
+                {inMyPage && (
+                  <Link
+                    href="/mypage/notifications"
+                    className="relative flex h-9 w-9 items-center justify-center rounded-full text-muted transition hover:bg-surface hover:text-foreground"
+                    aria-label="알림"
+                    title="알림"
+                  >
+                    <Bell size={18} />
+                    <CountDot count={unread} className="absolute right-0 top-0 h-4 min-w-4 px-1 text-[10px]" />
+                  </Link>
+                )}
                 <button onClick={handleLogout} className={GHOST_BUTTON}>
                   로그아웃
                 </button>
-                <Link href="/mypage" className={CTA_BUTTON}>
-                  마이페이지
+                <Link href={switchLink.href} className={CTA_BUTTON}>
+                  {switchLink.label}
                 </Link>
               </>
             ) : user && isAdmin ? (
@@ -212,6 +261,17 @@ export function Header() {
               </Link>
             )}
           </div>
+        )}
+
+        {/* 휴대폰: 메뉴를 열지 않고도 메인 ↔ 마이페이지를 바로 오간다 */}
+        {showStudent && (
+          <Link
+            href={switchLink.href}
+            aria-label={switchLink.label}
+            className="ml-auto flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-white md:hidden"
+          >
+            <switchLink.Icon size={19} />
+          </Link>
         )}
 
         <button
@@ -326,8 +386,8 @@ export function Header() {
                     <button onClick={handleLogout} className={GHOST_BUTTON}>
                       로그아웃
                     </button>
-                    <Link href="/mypage" className={CTA_BUTTON}>
-                      마이페이지
+                    <Link href={switchLink.href} className={CTA_BUTTON}>
+                      {switchLink.label}
                     </Link>
                   </div>
                 </div>

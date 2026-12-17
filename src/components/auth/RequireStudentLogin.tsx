@@ -70,14 +70,19 @@ function PreviewStudentPicker({ current, onPick }: { current: Student; onPick: (
 export interface StudentPageOptions {
   /** true면 관리자가 미리보기 모드로 보고 있는 화면 — 실제 제출/쓰기 동작은 막아야 한다. */
   isPreview: boolean;
+  /** 미리보기 안내 배너. embedPreviewBanner를 켠 화면이 직접 배치한다. */
+  previewBanner: React.ReactNode;
 }
 
 /** 학번+비밀번호 로그인이 되어있고 초기 비밀번호를 변경한 학생에게만 자식을 렌더링한다.
  *  관리자 계정으로 로그인된 경우에는 학생 화면을 미리볼 수 있는 진입점을 함께 보여준다. */
 export function RequireStudentLogin({
   children,
+  embedPreviewBanner = false,
 }: {
   children: (student: Student, opts: StudentPageOptions) => React.ReactNode;
+  /** true면 미리보기 배너를 위에 붙이지 않고 opts.previewBanner로만 넘긴다. */
+  embedPreviewBanner?: boolean;
 }) {
   const { loading, user, student } = useStudentSession();
   const { isAdmin } = useAdminUser();
@@ -96,14 +101,17 @@ export function RequireStudentLogin({
   }
 
   if (previewing) {
+    const banner = (
+      <div className="mb-4 rounded-xl bg-warning-light px-4 py-3 text-sm font-medium text-warning">
+        관리자 미리보기 모드입니다. 학생에게 보이는 화면과 동일하지만 실제로 신청·저장되지는 않습니다.
+        <PreviewStudentPicker current={previewStudent} onPick={setPreviewStudent} />
+      </div>
+    );
     return (
       <div>
-        <div className="mb-4 rounded-xl bg-warning-light px-4 py-3 text-sm font-medium text-warning">
-          관리자 미리보기 모드입니다. 학생에게 보이는 화면과 동일하지만 실제로 신청·저장되지는 않습니다.
-          <PreviewStudentPicker current={previewStudent} onPick={setPreviewStudent} />
-        </div>
+        {!embedPreviewBanner && banner}
         {/* key로 학생이 바뀔 때마다 화면 상태(입력값·조회 결과)를 새로 시작한다. */}
-        <div key={previewStudent.studentId}>{children(previewStudent, { isPreview: true })}</div>
+        <div key={previewStudent.studentId}>{children(previewStudent, { isPreview: true, previewBanner: banner })}</div>
       </div>
     );
   }
@@ -141,5 +149,5 @@ export function RequireStudentLogin({
     return <PageSpinner label="비밀번호 변경 페이지로 이동 중..." />;
   }
 
-  return <>{children(student, { isPreview: false })}</>;
+  return <>{children(student, { isPreview: false, previewBanner: null })}</>;
 }

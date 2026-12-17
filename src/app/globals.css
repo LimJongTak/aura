@@ -47,6 +47,34 @@ body {
 }
 
 /*
+ * 콘솔(관리자 AdminShell·학생 마이페이지 StudentShell) — 일반 화면보다 각진 모양으로 통일한다. 콘솔 안 화면들은 공용 Card·Button·Input과
+ * rounded-* 클래스를 그대로 쓰고, 여기서 둥글기만 한꺼번에 줄인다. 배지·아바타·스위치는 둥근 채로 둔다.
+ */
+.console-shell {
+  --radius-2xl: 0.75rem;
+  --radius-xl: 0.5rem;
+}
+.console-shell .console-content :is(button, label, select).rounded-full:not([role="switch"]),
+.console-shell .console-content a > button.rounded-full {
+  border-radius: 0.5rem;
+}
+/* 마이페이지 메뉴 이동: 내용만 살짝 나타난다. transform은 안쪽 모달(fixed) 위치를 흔들어 쓰지 않는다. */
+@media (prefers-reduced-motion: no-preference) {
+  .console-page-enter {
+    animation: console-page-enter 0.2s ease-out;
+  }
+}
+@keyframes console-page-enter {
+  from {
+    opacity: 0;
+  }
+}
+/* 버튼들을 감싼 알약 모양 탭 바 */
+.console-shell .console-content div.rounded-full:has(> button) {
+  border-radius: 0.625rem;
+}
+
+/*
  * 관리자 화면 — 휴대폰(640px 미만) 전용 보정. PC·태블릿 화면에는 적용되지 않는다.
  * 넓은 표는 좁은 화면에서 한글이 한 글자씩 세로로 줄바꿈되어 읽기 어려우므로, 각 행을
  * "이름표: 값" 형태의 카드로 펼친다. 이름표는 MobileTableLabels가 th 텍스트를 각 td의

@@ -65,7 +65,7 @@ export function notifyMileageReviewed(id: string, status: string) {
           category: "마일리지",
           title: "마일리지 신청이 승인됐어요",
           body: `“${a.activityName}” ${a.mileage}점이 ${a.semester ? `${a.semester} ` : ""}마일리지로 인정됐어요.`,
-          link: "/mypage",
+          link: "/mypage/mileage",
         },
       ]);
     } else {
@@ -75,7 +75,7 @@ export function notifyMileageReviewed(id: string, status: string) {
           category: "마일리지",
           title: "마일리지 신청이 반려됐어요",
           body: `“${a.activityName}” 신청이 반려됐어요.${a.note ? ` 사유: ${a.note}` : ""}`,
-          link: "/mypage",
+          link: "/mypage/mileage",
         },
       ]);
     }
@@ -89,7 +89,7 @@ export function notifyMileageGranted(input: { studentId: string; activityName: s
       category: "마일리지",
       title: "마일리지가 지급됐어요",
       body: `“${input.activityName}” ${input.mileage}점이 ${input.semester} 마일리지로 지급됐어요.`,
-      link: "/mypage",
+      link: "/mypage/mileage",
     },
   ]);
 }
@@ -106,7 +106,7 @@ export function notifyMileagePaid(ids: string[]) {
           apps.length === 1
             ? `“${apps[0].activityName}” 건이 지급완료 처리됐어요. 등록한 계좌를 확인해주세요.`
             : `마일리지 ${apps.length}건이 지급완료 처리됐어요. 등록한 계좌를 확인해주세요.`,
-        link: "/mypage",
+        link: "/mypage/mileage",
       });
     }
     await sendAutoNotifications("mileagePaid", drafts);
@@ -123,7 +123,7 @@ export function notifyMileageRecalled(ids: string[], reason: string) {
         category: "마일리지",
         title: "마일리지가 회수됐어요",
         body: `${what} 마일리지가 회수됐어요.${reason ? ` 사유: ${reason}` : ""}`,
-        link: "/mypage",
+        link: "/mypage/mileage",
       });
     }
     await sendAutoNotifications("mileageRecalled", drafts);
@@ -142,7 +142,7 @@ export function notifyAdvancedReviewed(id: string, status: string) {
         category: "중고급 이수",
         title: `중고급 이수 신청이 ${status}됐어요`,
         body: `${a.targetSemester} ${a.level} 이수 신청이 ${status}됐어요.${status === "반려" && a.note ? ` 사유: ${a.note}` : ""}`,
-        link: "/mypage?tab=advanced",
+        link: "/mypage/advanced",
       },
     ]);
   });
@@ -159,7 +159,7 @@ export function notifyEligibilityResult(
       category: "중고급 이수",
       title: "이수요건 확인 결과가 나왔어요",
       body: `${check.targetSemester} ${check.level} 이수요건 확인 결과: ${status}. 마이페이지에서 항목별 결과를 확인해주세요.`,
-      link: "/mypage?tab=advanced",
+      link: "/mypage/advanced",
     },
   ]);
 }

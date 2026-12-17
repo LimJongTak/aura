@@ -4,6 +4,7 @@ import "./globals.css";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { FirebaseConfigGate } from "@/components/layout/FirebaseConfigGate";
+import { PublicOnly } from "@/components/layout/PublicOnly";
 import { QuickLinksFloating } from "@/components/layout/QuickLinksFloating";
 import { VisitTracker } from "@/components/layout/VisitTracker";
 
@@ -46,11 +47,17 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <FirebaseConfigGate>
           <VisitTracker />
           <div className="flex min-h-screen flex-col">
-            <Header />
+            <PublicOnly showInMyPage>
+              <Header />
+            </PublicOnly>
             <main className="flex-1">{children}</main>
-            <Footer />
+            <PublicOnly>
+              <Footer />
+            </PublicOnly>
           </div>
-          <QuickLinksFloating />
+          <PublicOnly>
+            <QuickLinksFloating />
+          </PublicOnly>
         </FirebaseConfigGate>
       </body>
     </html>

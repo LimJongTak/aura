@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Bell, CheckCheck } from "lucide-react";
-import { RequireStudentLogin } from "@/components/auth/RequireStudentLogin";
+import { Bell, CheckCheck } from "lucide-react";
+import { useStudentConsole } from "@/components/mypage/StudentConsoleData";
+import { StudentPageHeader } from "@/components/mypage/ui";
 import { Card } from "@/components/ui/Card";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
 import {
@@ -17,21 +17,11 @@ import { cn } from "@/lib/utils/cn";
 import type { Student, StudentNotification } from "@/types/models";
 
 export default function NotificationsPage() {
+  const { student, isPreview } = useStudentConsole();
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
-      <Link
-        href="/mypage"
-        className="flex w-fit items-center gap-1 text-xs font-semibold text-muted hover:text-primary"
-      >
-        <ArrowLeft size={14} /> 마이페이지
-      </Link>
-      <h1 className="mt-3 text-3xl font-extrabold tracking-tight text-foreground">알림</h1>
-      <p className="mt-2 text-sm text-muted">신청 결과, 지급 소식, 새 프로그램 안내를 여기서 확인할 수 있어요.</p>
-      <div className="mt-6">
-        <RequireStudentLogin>
-          {(student, { isPreview }) => <NotificationInbox student={student} isPreview={isPreview} />}
-        </RequireStudentLogin>
-      </div>
+    <div className="max-w-3xl">
+      <StudentPageHeader title="알림" description="신청 결과, 지급 소식, 새 프로그램 안내를 여기서 확인할 수 있어요." />
+      <NotificationInbox student={student} isPreview={isPreview} />
     </div>
   );
 }

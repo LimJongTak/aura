@@ -497,7 +497,7 @@ export default function AdminStudentDetailPage() {
           />
 
           {selectedIds.size > 0 && (
-            <div className="sticky top-[76px] z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-primary-light px-4 py-3 shadow-sm lg:top-24">
+            <div className="sticky top-16 z-20 flex flex-wrap items-center gap-2 rounded-2xl border border-primary/30 bg-primary-light px-4 py-3 shadow-sm">
               <span className="text-sm font-bold text-primary-dark">{selectedIds.size}건 선택됨</span>
               <button
                 type="button"

@@ -29,7 +29,7 @@ async function fetchCounts(): Promise<AdminPendingCounts> {
   };
 }
 
-/** 관리자 사이드바에 표시할 "새 이슈" 배지 개수. 다른 관리자 페이지에 있어도
+/** 관리자 메뉴와 상단 바에 표시할 "새 이슈" 배지 개수. 다른 관리자 페이지에 있어도
  *  검토 대기 중인 신청이 생기면 알 수 있도록 주기적으로 다시 센다. */
 export function useAdminPendingCounts(enabled: boolean): AdminPendingCounts {
   const [counts, setCounts] = useState<AdminPendingCounts>(EMPTY);
