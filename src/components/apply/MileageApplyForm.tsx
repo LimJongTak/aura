@@ -6,7 +6,7 @@ import { CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
-import { listActivityStandards } from "@/lib/firestore/activityStandards";
+import { listVisibleActivityStandards } from "@/lib/firestore/activityStandards";
 import { submitMileageApplication } from "@/lib/firestore/mileageApplications";
 import { getCurrentSemester } from "@/lib/firestore/semesters";
 import { uploadEvidenceFile } from "@/lib/storage/evidence";
@@ -44,7 +44,7 @@ export function MileageApplyForm({
   const [ackConfirmed, setAckConfirmed] = useState(false);
 
   useEffect(() => {
-    listActivityStandards().then(setStandards).catch(() => setStandards([]));
+    listVisibleActivityStandards().then(setStandards).catch(() => setStandards([]));
     getCurrentSemester()
       .then(setSemester)
       .catch(() => setSemester(null))

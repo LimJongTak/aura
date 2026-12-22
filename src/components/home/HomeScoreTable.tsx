@@ -20,9 +20,12 @@ export function HomeScoreTable() {
     listActivityStandards()
       .then((list) => {
         if (cancelled) return;
+        // 비어 있으면 기본 점수표로 — 관리자가 모두 숨긴 경우는 빈 표 그대로 둔다.
         setRows(
           list.length > 0
-            ? list.map((s) => ({ group: s.category, label: s.activityName, score: standardScoreLabel(s) }))
+            ? list
+                .filter((s) => !s.hidden)
+                .map((s) => ({ group: s.category, label: s.activityName, score: standardScoreLabel(s) }))
             : MILEAGE_SCORE_TABLE
         );
       })

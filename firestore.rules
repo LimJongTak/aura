@@ -164,7 +164,7 @@ service cloud.firestore {
       allow read: if true;
       allow delete: if isAdmin();
       allow create, update: if isAdmin() &&
-        request.resource.data.keys().hasOnly(["category", "activityName", "mileage", "requiredDocs", "order", "scoreText"]) &&
+        request.resource.data.keys().hasOnly(["category", "activityName", "mileage", "requiredDocs", "order", "scoreText", "hidden"]) &&
         request.resource.data.keys().hasAll(["category", "activityName", "mileage", "requiredDocs"]) &&
         request.resource.data.category in ["AI기반참여", "역량향상", "실전경험", "성과창출", "봉사", "기타"] &&
         request.resource.data.activityName is string &&
@@ -174,7 +174,8 @@ service cloud.firestore {
         request.resource.data.requiredDocs is string && request.resource.data.requiredDocs.size() <= 100 &&
         request.resource.data.get("order", 0) is int &&
         request.resource.data.get("scoreText", "") is string &&
-        request.resource.data.get("scoreText", "").size() <= 20;
+        request.resource.data.get("scoreText", "").size() <= 20 &&
+        request.resource.data.get("hidden", false) is bool;
     }
 
     match /subjectMaster/{id} {

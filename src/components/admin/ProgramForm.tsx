@@ -14,7 +14,7 @@ import {
   type ProgramInput,
 } from "@/lib/firestore/programs";
 import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
-import { listActivityStandards, standardScoreLabel } from "@/lib/firestore/activityStandards";
+import { listVisibleActivityStandards, standardScoreLabel } from "@/lib/firestore/activityStandards";
 import { cn } from "@/lib/utils/cn";
 import { deleteProgramFile, PROGRAM_FILE_MAX_BYTES, uploadProgramFile } from "@/lib/storage/programFiles";
 import { ProgramContentEditor } from "@/components/admin/ProgramContentEditor";
@@ -102,7 +102,7 @@ export function ProgramForm({
   const [scoreTable, setScoreTable] = useState<{ group: ActivityGroup; label: string; score: string }[]>(MILEAGE_SCORE_TABLE);
   useEffect(() => {
     let cancelled = false;
-    listActivityStandards()
+    listVisibleActivityStandards()
       .then((list) => {
         if (!cancelled && list.length > 0) {
           setScoreTable(list.map((s) => ({ group: s.category, label: s.activityName, score: standardScoreLabel(s) })));

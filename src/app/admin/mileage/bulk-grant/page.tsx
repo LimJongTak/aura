@@ -137,7 +137,10 @@ function ActivityStandardCards({
         >
           <div className="flex items-center justify-between gap-2">
             <p className="font-semibold text-foreground">{s.activityName}</p>
-            <Badge tone="success">{s.mileage}점</Badge>
+            <span className="flex shrink-0 gap-1">
+              {s.hidden && <Badge>숨김</Badge>}
+              <Badge tone="success">{s.mileage}점</Badge>
+            </span>
           </div>
           <p className="mt-1 text-muted">필요 증빙서류: {s.requiredDocs || "없음"}</p>
         </button>

@@ -12,10 +12,12 @@ const db = admin.firestore();
 const snap = await db.collection("activityStandards").get();
 const scores = {};
 for (const doc of snap.docs) {
-  const { category, activityName, mileage } = doc.data();
+  const { category, activityName, mileage, hidden } = doc.data();
   if (typeof category !== "string" || typeof activityName !== "string" || typeof mileage !== "number") {
     throw new Error(`활동기준 ${doc.id}의 형식이 올바르지 않습니다.`);
   }
+  // 숨긴 항목은 학생이 신청할 수 없게 색인에서 뺀다 (관리자 화면의 저장과 같은 규칙).
+  if (hidden === true) continue;
   const key = `${category}|${activityName}`;
   if (key in scores && scores[key] !== mileage) throw new Error(`같은 활동에 점수가 둘입니다: ${key}`);
   scores[key] = mileage;

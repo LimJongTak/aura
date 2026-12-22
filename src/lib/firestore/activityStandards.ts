@@ -25,6 +25,11 @@ export async function listActivityStandards(): Promise<ActivityStandard[]> {
   return sortActivityStandards(snap.docs.map((d) => ({ id: d.id, ...d.data() } as ActivityStandard)));
 }
 
+/** 숨기지 않은 항목만 — 홈 점수표·학생 신청·프로그램 작성 화면용. */
+export async function listVisibleActivityStandards(): Promise<ActivityStandard[]> {
+  return (await listActivityStandards()).filter((s) => !s.hidden);
+}
+
 /** 화면에 보여줄 점수 — scoreText가 있으면 그 문구, 없으면 "{mileage}점". */
 export function standardScoreLabel(s: Pick<ActivityStandard, "mileage" | "scoreText">): string {
   return s.scoreText?.trim() || `${s.mileage}점`;
@@ -36,7 +41,7 @@ export const scoreKey = (s: Pick<ActivityStandard, "category" | "activityName">)
 export type ActivityStandardDraft = Omit<ActivityStandard, "id"> & { id?: string };
 
 /** 점수표 전체를 한 번에 저장한다. 바뀐 항목·새 항목을 쓰고, 빠진 항목은 지우고, 학생 신청 점수를
- *  검증하는 색인(mileageScoreIndex/current)도 같은 일괄 쓰기로 다시 만든다 — 점수표와 색인이
+ *  검증하는 색인(mileageScoreIndex/current, 숨긴 항목 제외)도 같은 일괄 쓰기로 다시 만든다 — 점수표와 색인이
  *  어긋나면 학생이 바뀐 점수로 신청할 수 없거나 예전 점수로 신청할 수 있게 된다. */
 export async function saveActivityStandards(rows: ActivityStandardDraft[], deletedIds: string[]): Promise<void> {
   const batch = writeBatch(db);
@@ -50,9 +55,12 @@ export async function saveActivityStandards(rows: ActivityStandardDraft[], delet
       requiredDocs: r.requiredDocs,
       order: r.order ?? 0,
       scoreText: r.scoreText ?? "",
+      // 숨길 때만 쓴다 — set은 문서를 통째로 바꾸므로 다시 보이게 하면 필드가 빠진다.
+      ...(r.hidden ? { hidden: true } : {}),
     };
     batch.set(ref, data);
-    scores[scoreKey(r)] = r.mileage;
+    // 숨긴 항목은 색인에서 빼서, 화면을 우회해도 학생이 신청할 수 없게 한다.
+    if (!r.hidden) scores[scoreKey(r)] = r.mileage;
   }
   for (const id of deletedIds) batch.delete(doc(db, "activityStandards", id));
   batch.set(scoreIndexRef(), { scores, count: Object.keys(scores).length, updatedAt: serverTimestamp() });

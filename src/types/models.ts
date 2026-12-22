@@ -69,6 +69,9 @@ export interface ActivityStandard {
   order?: number;
   /** 홈 점수표에 점수 대신 보여줄 문구 (예: "최대 20점"). 비우면 "{mileage}점". */
   scoreText?: string;
+  /** 숨김 — 홈 점수표·학생 신청·프로그램 작성 화면에서 빠지고, 점수 색인에도 넣지 않아 학생이 신청할 수 없다.
+   *  관리자 일괄지급 화면에는 "숨김" 표시와 함께 남는다. 이 필드가 생기기 전 문서에는 없다(= 보임). */
+  hidden?: boolean;
 }
 
 /** 신청내역(+일괄부여 병합) 시트 → mileageApplications/{id} */

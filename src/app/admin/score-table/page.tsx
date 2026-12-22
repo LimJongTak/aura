@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
   listActivityStandards,
   saveActivityStandards,
@@ -26,6 +26,7 @@ interface Row {
   mileage: string;
   requiredDocs: string;
   scoreText: string;
+  hidden: boolean;
 }
 
 const MAX_MILEAGE = 1000;
@@ -38,6 +39,7 @@ const toRow = (s: ActivityStandard): Row => ({
   mileage: String(s.mileage),
   requiredDocs: s.requiredDocs ?? "",
   scoreText: s.scoreText ?? "",
+  hidden: s.hidden === true,
 });
 
 let newKeySeq = 0;
@@ -97,6 +99,7 @@ export default function AdminScoreTablePage() {
         mileage: "",
         requiredDocs: "사업단 확인",
         scoreText: "",
+        hidden: false,
       });
       return next;
     });
@@ -165,9 +168,11 @@ export default function AdminScoreTablePage() {
       const r = rows.find((x) => x.id === s.id);
       return r && (r.activityName.trim() !== s.activityName || r.category !== s.category);
     });
+    const newlyHidden = (original ?? []).filter((s) => !s.hidden && rows.find((x) => x.id === s.id)?.hidden);
     const notes = [
       deletedIds.length > 0 ? `${deletedIds.length}개 항목 삭제` : "",
       renamed.length > 0 ? `${renamed.length}개 항목의 구분·활동명 변경` : "",
+      newlyHidden.length > 0 ? `${newlyHidden.length}개 항목 숨김` : "",
     ].filter(Boolean);
     if (
       notes.length > 0 &&
@@ -188,6 +193,7 @@ export default function AdminScoreTablePage() {
         mileage: Number(r.mileage),
         requiredDocs: r.requiredDocs.trim(),
         scoreText: r.scoreText.trim(),
+        hidden: r.hidden,
         order: n,
       };
     });
@@ -259,11 +265,15 @@ export default function AdminScoreTablePage() {
       <div className="mt-6 flex flex-col gap-5">
         {ACTIVITY_GROUPS.map((group) => {
           const groupRows = rows.filter((r) => r.category === group);
+          const hiddenCount = groupRows.filter((r) => r.hidden).length;
           return (
             <Card key={group} className="p-0">
               <div className="flex items-center justify-between border-b border-border px-5 py-3.5">
                 <h2 className="font-bold">
                   {group} <span className="ml-1 text-xs font-semibold text-muted">{groupRows.length}개</span>
+                  {hiddenCount > 0 && (
+                    <span className="ml-1 text-xs font-semibold text-muted">· 숨김 {hiddenCount}개</span>
+                  )}
                 </h2>
                 <Button size="sm" variant="outline" onClick={() => addRow(group)}>
                   <Plus size={14} /> 항목 추가
@@ -273,7 +283,7 @@ export default function AdminScoreTablePage() {
                 <p className="px-5 py-6 text-center text-xs text-muted">이 구분에는 항목이 없어요.</p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[760px] text-left text-sm">
+                  <table className="w-full min-w-[800px] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border bg-surface text-xs text-muted">
                         <th className="w-16 px-3 py-2.5 font-semibold">순서</th>
@@ -282,12 +292,15 @@ export default function AdminScoreTablePage() {
                         <th className="w-32 px-3 py-2.5 font-semibold">표시 문구</th>
                         <th className="w-48 px-3 py-2.5 font-semibold">증빙서류</th>
                         <th className="w-32 px-3 py-2.5 font-semibold">구분 이동</th>
-                        <th className="w-12 px-3 py-2.5" />
+                        <th className="w-20 px-3 py-2.5" />
                       </tr>
                     </thead>
                     <tbody>
                       {groupRows.map((r, i) => (
-                        <tr key={r.key} className="border-b border-border/70 last:border-0">
+                        <tr
+                          key={r.key}
+                          className={cn("border-b border-border/70 last:border-0", r.hidden && "bg-surface opacity-60")}
+                        >
                           <td className="px-3 py-2">
                             <div className="flex items-center gap-1">
                               <button
@@ -359,15 +372,26 @@ export default function AdminScoreTablePage() {
                               ))}
                             </select>
                           </td>
-                          <td className="px-3 py-2 text-center">
-                            <button
-                              type="button"
-                              aria-label="삭제"
-                              onClick={() => removeRow(r.key)}
-                              className="text-muted hover:text-danger"
-                            >
-                              <Trash2 size={16} />
-                            </button>
+                          <td className="px-3 py-2">
+                            <div className="flex items-center justify-center gap-2.5">
+                              <button
+                                type="button"
+                                aria-label={r.hidden ? "다시 보이기" : "숨기기"}
+                                title={r.hidden ? "숨김 해제 — 다시 보이기" : "숨기기 — 홈·학생 신청에서 빼기"}
+                                onClick={() => update(r.key, { hidden: !r.hidden })}
+                                className={cn("hover:text-primary", r.hidden ? "text-primary" : "text-muted")}
+                              >
+                                {r.hidden ? <EyeOff size={16} /> : <Eye size={16} />}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="삭제"
+                                onClick={() => removeRow(r.key)}
+                                className="text-muted hover:text-danger"
+                              >
+                                <Trash2 size={16} />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -383,6 +407,7 @@ export default function AdminScoreTablePage() {
       <p className="mt-5 text-xs leading-relaxed text-muted">
         · &ldquo;점수&rdquo;는 학생이 마일리지를 신청할 때 받는 점수예요. 학생은 이 점수 그대로만 신청할 수 있어요.
         <br />· &ldquo;표시 문구&rdquo;는 홈 화면 점수표에 점수 대신 보여줄 말이에요 (예: 최대 20점). 비워두면 &ldquo;10점&rdquo;처럼 점수가 보여요.
+        <br />· 눈 아이콘으로 항목을 숨길 수 있어요. 숨긴 항목은 홈 화면 점수표·학생 마일리지 신청·프로그램 작성 화면에서 빠지고, 학생이 신청할 수 없어요. 일괄지급 화면에는 &ldquo;숨김&rdquo; 표시와 함께 남아요. 지우지 않으니 언제든 다시 보이게 할 수 있어요.
         <br />· 점수나 활동명을 바꿔도 이미 승인·지급된 마일리지는 바뀌지 않아요. 검토 중인 신청은 신청할 때의 점수로 남아 있어요.
       </p>
     </div>
