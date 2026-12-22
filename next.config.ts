@@ -37,8 +37,14 @@ const firebaseHosts = [
   .join("");
 
 const contentSecurityPolicy = [
+  // 아래에 따로 적지 않은 자원(글꼴·미디어·워커·매니페스트 등)은 이 사이트에서 온 것만 허용한다.
+  // 글꼴은 next/font가 빌드 때 내려받아 같은 출처(/_next/static/media)에서 내려준다.
+  "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ""}${recaptcha}`,
   "script-src-attr 'none'",
+  // default-src를 두면 스타일도 막히므로 따로 연다. 화면 곳곳의 style={{...}}(홈 히어로·마스코트·차트 등)와
+  // Next.js가 넣는 인라인 <style> 때문에 'unsafe-inline'이 필요하다. 인라인 스타일로는 스크립트를 실행할 수 없다.
+  `style-src 'self' 'unsafe-inline'${recaptcha}`,
   // 개발 서버의 자동 새로고침은 웹소켓(ws:)을 쓴다.
   `connect-src 'self'${firebaseHosts}${recaptcha}${isDev ? " ws:" : ""}`,
   `img-src 'self' data: blob: https://firebasestorage.googleapis.com${recaptcha}`,
