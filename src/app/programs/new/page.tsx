@@ -1,7 +1,7 @@
 "use client";
 
 import { ProgramForm } from "@/components/admin/ProgramForm";
-import { PageSpinner } from "@/components/ui/PageSpinner";
+import { FormSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
 
 /** 관리자가 관리자 페이지에 들어가지 않고 프로그램 신청 화면에서 바로 게시글을 쓰는 화면. */
@@ -9,7 +9,13 @@ export default function NewProgramFromBoardPage() {
   const { loading, isAdmin } = useAdminUser();
 
   if (loading) {
-    return <PageSpinner />;
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="mb-8 mt-3 h-4 w-96 max-w-full" />
+        <FormSkeleton fields={6} />
+      </div>
+    );
   }
 
   if (!isAdmin) {

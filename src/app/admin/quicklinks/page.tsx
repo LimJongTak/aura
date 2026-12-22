@@ -17,14 +17,20 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils/cn";
 
 export default function AdminQuickLinksPage() {
   const [links, setLinks] = useState<QuickLink[]>([]);
   const [editing, setEditing] = useState<QuickLink | "new" | null>(null);
 
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
-    const unsub = subscribeQuickLinks(setLinks);
+    const unsub = subscribeQuickLinks((list) => {
+      setLinks(list);
+      setLoaded(true);
+    });
     return () => unsub();
   }, []);
 
@@ -128,7 +134,10 @@ export default function AdminQuickLinksPage() {
             </li>
           );
         })}
-        {links.length === 0 && !editing && <p className="py-10 text-center text-sm text-muted">등록된 퀵메뉴 버튼이 없어요.</p>}
+        {!loaded && <li>
+            <CardStackSkeleton heights={["h-24","h-24","h-24"]} />
+          </li>}
+        {loaded && links.length === 0 && !editing && <p className="py-10 text-center text-sm text-muted">등록된 퀵메뉴 버튼이 없어요.</p>}
       </ul>
     </div>
   );

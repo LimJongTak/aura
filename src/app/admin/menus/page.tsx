@@ -16,13 +16,19 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 
 export default function AdminMenusPage() {
   const [groups, setGroups] = useState<NavMenuGroup[]>([]);
   const [editing, setEditing] = useState<NavMenuGroup | "new" | null>(null);
 
+  const [loaded, setLoaded] = useState(false);
+
   useEffect(() => {
-    const unsub = subscribeNavMenuGroups(setGroups);
+    const unsub = subscribeNavMenuGroups((list) => {
+      setGroups(list);
+      setLoaded(true);
+    });
     return () => unsub();
   }, []);
 
@@ -121,7 +127,10 @@ export default function AdminMenusPage() {
             </li>
           );
         })}
-        {groups.length === 0 && !editing && <p className="py-10 text-center text-sm text-muted">등록된 메뉴가 없어요.</p>}
+        {!loaded && <li>
+            <CardStackSkeleton heights={["h-24","h-24","h-24"]} />
+          </li>}
+        {loaded && groups.length === 0 && !editing && <p className="py-10 text-center text-sm text-muted">등록된 메뉴가 없어요.</p>}
       </ul>
     </div>
   );

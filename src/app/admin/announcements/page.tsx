@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { ProgramContentEditor } from "@/components/admin/ProgramContentEditor";
 
 /** 공지사항용 본문 양식 — 버튼을 누르면 "■ 소제목 / - " 이 커서 위치에 들어간다. */
@@ -25,9 +26,13 @@ const ANNOUNCEMENT_SECTIONS = ["개요", "대상", "일정", "주요 내용", "�
 export default function AdminAnnouncementsPage() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [editing, setEditing] = useState<Announcement | "new" | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const unsub = subscribeAnnouncements(setAnnouncements);
+    const unsub = subscribeAnnouncements((list) => {
+      setAnnouncements(list);
+      setLoaded(true);
+    });
     return () => unsub();
   }, []);
 
@@ -98,7 +103,10 @@ export default function AdminAnnouncementsPage() {
             </Card>
           </li>
         ))}
-        {announcements.length === 0 && !editing && (
+        {!loaded && <li>
+            <CardStackSkeleton heights={["h-24","h-24","h-24"]} />
+          </li>}
+        {loaded && announcements.length === 0 && !editing && (
           <p className="py-10 text-center text-sm text-muted">등록된 공지사항이 없어요.</p>
         )}
       </ul>

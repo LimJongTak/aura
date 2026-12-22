@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useAdminPendingCounts } from "@/lib/auth/useAdminPendingCounts";
 import { Card } from "@/components/ui/Card";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { Select } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
@@ -254,6 +255,7 @@ export default function AdminPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [category, setCategory] = useState<Category>("mileage");
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   // 학번 → 비교과 인정 프로그램 지급완료 이력 (관리자 화면에서만 "비교과 참여 인정" 표시). 못 불러오면 null로 두고 표시하지 않는다.
   const [nonCurricular, setNonCurricular] = useState<Map<string, NonCurricularParticipation[]> | null>(null);
 
@@ -300,6 +302,8 @@ export default function AdminPage() {
       // 것뿐인지 관리자가 구분할 수 있어야 한다 — 조용히 빈 목록으로 두면
       // 처리할 신청을 놓칠 수 있다.
       setLoadError("검토 대기 목록을 불러오지 못했습니다. 새로고침해서 다시 시도해주세요.");
+    } finally {
+      setLoaded(true);
     }
   }, []);
 
@@ -472,7 +476,11 @@ export default function AdminPage() {
       {category === "mileage" && (
       <div className="mt-6">
         <h2 className="font-bold text-foreground">마일리지 신청 · 검토중 ({mileageApps.length}건)</h2>
-        {mileageApps.length === 0 ? (
+        {!loaded ? (
+          <div className="mt-3">
+            <CardStackSkeleton heights={["h-36", "h-36"]} />
+          </div>
+        ) : mileageApps.length === 0 ? (
           <Card className="mt-3">
             <p className="text-sm text-muted">검토 대기 중인 신청이 없습니다.</p>
           </Card>
@@ -559,7 +567,11 @@ export default function AdminPage() {
       {category === "advanced" && (
       <div className="mt-6">
         <h2 className="font-bold text-foreground">중고급 이수 신청 · 검토중 ({advancedApps.length}건)</h2>
-        {advancedApps.length === 0 ? (
+        {!loaded ? (
+          <div className="mt-3">
+            <CardStackSkeleton heights={["h-36", "h-36"]} />
+          </div>
+        ) : advancedApps.length === 0 ? (
           <Card className="mt-3">
             <p className="text-sm text-muted">검토 대기 중인 신청이 없습니다.</p>
           </Card>
@@ -697,7 +709,11 @@ export default function AdminPage() {
           비교과 네 항목 모두 충족/미충족을 고른 뒤 &quot;결과 내보내기&quot;를 눌러야 전체 결과가 확정되어
           학생에게 전달됩니다 — 항목 하나만 미충족으로 눌러도 나머지를 다 정하기 전에는 확정되지 않습니다.
         </p>
-        {eligibilityChecks.length === 0 ? (
+        {!loaded ? (
+          <div className="mt-3">
+            <CardStackSkeleton heights={["h-36", "h-36"]} />
+          </div>
+        ) : eligibilityChecks.length === 0 ? (
           <Card className="mt-3">
             <p className="text-sm text-muted">검토 대기 중인 신청이 없습니다.</p>
           </Card>

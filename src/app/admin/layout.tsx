@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { Button } from "@/components/ui/Button";
-import { PageSpinner } from "@/components/ui/PageSpinner";
+import { AdminShellSkeleton } from "@/components/ui/Skeleton";
 import { AdminPlainShell, AdminShell } from "@/components/admin/AdminShell";
 import { TotpEnrollment } from "@/components/admin/TotpEnrollment";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
@@ -23,7 +23,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   }
 
   if (loading) {
-    return <PageSpinner />;
+    return <AdminShellSkeleton />;
   }
 
   if (!user) {

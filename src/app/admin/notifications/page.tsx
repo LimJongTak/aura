@@ -5,6 +5,7 @@ import { Bell, CheckCircle2, Landmark, Megaphone, Send, Smartphone, Trash2, User
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { CardStackSkeleton, Skeleton } from "@/components/ui/Skeleton";
 import { Input, Select } from "@/components/ui/Input";
 import { NotificationItem } from "@/components/notifications/NotificationItem";
 import { listAllStudents } from "@/lib/firestore/students";
@@ -427,7 +428,7 @@ function SendPanel({
           <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-surface px-4 py-3 text-sm">
             <Users size={16} className="text-primary" />
             {recipients === null ? (
-              <span className="text-muted">대상 학생을 계산하는 중...</span>
+              <Skeleton className="inline-block h-4 w-48 align-middle" />
             ) : (
               <>
                 <span className="font-bold text-foreground">{recipients.length.toLocaleString()}명</span>
@@ -656,7 +657,7 @@ function HistoryPanel() {
   }
 
   if (error) return <Card className="text-sm text-muted">보낸 알림을 불러오지 못했어요.</Card>;
-  if (!items) return <div className="h-40 animate-pulse rounded-2xl bg-white" />;
+  if (!items) return <CardStackSkeleton heights={["h-32", "h-32", "h-32"]} />;
   if (items.length === 0) {
     return (
       <div className="rounded-2xl border border-dashed border-border bg-white px-6 py-12 text-center text-sm text-muted">
@@ -742,7 +743,7 @@ function AutoPanel() {
     }
   }
 
-  if (!settings) return <div className="h-40 animate-pulse rounded-2xl bg-white" />;
+  if (!settings) return <CardStackSkeleton heights={["h-48", "h-48"]} />;
 
   const groups = Array.from(new Set(AUTO_NOTIFICATION_EVENTS.map((e) => AUTO_NOTIFICATION_INFO[e].group)));
 

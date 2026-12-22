@@ -44,6 +44,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 
 function toDatetimeLocal(ms: number | null): string {
   if (!ms) return "";
@@ -108,6 +109,7 @@ function TabButton({ active, onClick, children }: { active: boolean; onClick: ()
 
 export default function AdminSemestersPage() {
   const [semesters, setSemesters] = useState<Semester[]>([]);
+  const [semestersLoaded, setSemestersLoaded] = useState(false);
   const [editing, setEditing] = useState<Semester | "new" | null>(null);
   const [settingCurrentId, setSettingCurrentId] = useState<string | null>(null);
   const [completionSemesters, setCompletionSemesters] = useState<CompletionSemesterOption[]>([]);
@@ -119,6 +121,7 @@ export default function AdminSemestersPage() {
 
   const refresh = useCallback(async () => {
     setSemesters(await listSemesters());
+    setSemestersLoaded(true);
   }, []);
 
   const refreshCompletionNotification = useCallback(async () => {
@@ -237,7 +240,10 @@ export default function AdminSemestersPage() {
               </div>
             </li>
           ))}
-          {semesters.length === 0 && !editing && <p className="py-4 text-center text-xs text-muted">등록된 학기가 없어요.</p>}
+          {!semestersLoaded && <li>
+            <CardStackSkeleton heights={["h-16","h-16"]} />
+          </li>}
+          {semestersLoaded && semesters.length === 0 && !editing && <p className="py-4 text-center text-xs text-muted">등록된 학기가 없어요.</p>}
         </ul>
 
         <Button size="sm" className="mt-3" onClick={() => setEditing("new")}>

@@ -231,6 +231,48 @@ export function FormSkeleton({ fields = 4 }: { fields?: number }) {
   );
 }
 
+/** 관리자 콘솔 전체(로그인·권한 확인 중) — 상단 바 / 왼쪽 메뉴 / 본문. */
+export function AdminShellSkeleton() {
+  return (
+    <div className="console-shell">
+      <div className="flex h-14 items-center gap-3 border-b border-border bg-white px-3">
+        <Skeleton className="h-8 w-8 rounded-lg" />
+        <Skeleton className="h-5 w-28" />
+        <Skeleton className="mx-auto hidden h-9 w-full max-w-md rounded-lg md:block" />
+        <div className="ml-auto flex items-center gap-2 md:ml-0">
+          <Skeleton className="hidden h-8 w-20 rounded-lg sm:block" />
+          <Skeleton className="h-9 w-9 rounded-full" />
+          <Skeleton className="h-9 w-9 rounded-full sm:w-16" />
+        </div>
+      </div>
+      <div className="flex">
+        <div className="hidden h-[calc(100dvh-3.5rem)] shrink-0 lg:flex" aria-hidden>
+          <div className="flex w-[88px] flex-col gap-2 bg-foreground p-2.5">
+            {Array.from({ length: 6 }, (_, i) => (
+              <div key={i} className="flex flex-col items-center gap-1.5 py-2">
+                <div className="h-5 w-5 rounded-md bg-white/15 motion-safe:animate-pulse" />
+                <div className="h-2.5 w-10 rounded bg-white/15 motion-safe:animate-pulse" />
+              </div>
+            ))}
+          </div>
+          <div className="flex w-52 flex-col gap-3 border-r border-border bg-white px-4 py-4">
+            <Skeleton className="h-4 w-20" />
+            {Array.from({ length: 6 }, (_, i) => (
+              <Skeleton key={i} className={cn("h-3.5", i % 2 ? "w-3/5" : "w-4/5")} />
+            ))}
+          </div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="mx-auto max-w-[1440px] px-4 pb-16 pt-4 sm:px-6 lg:pt-5">
+            <Skeleton className="mb-4 h-3 w-36" />
+            <ConsolePageSkeleton />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** 관리자 콘솔 한 화면 — 제목 / 요약 카드 / 표. */
 export function ConsolePageSkeleton() {
   return (
