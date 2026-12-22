@@ -6,7 +6,10 @@ import type { VisitStat } from "@/types/models";
 const visitStatsRef = () => collection(db, "visitStats");
 
 /** 방문·조회수 집계 — 규칙상 클라이언트가 직접 쓸 수 없고 Cloud Function이 IP별 한도 안에서 올린다. */
-export const recordView = httpsCallable<{ programId?: string }, { counted: boolean }>(functions, "recordView");
+export const recordView = httpsCallable<{ programId?: string; announcementId?: string }, { counted: boolean }>(
+  functions,
+  "recordView"
+);
 
 function todayKey(): string {
   const d = new Date();

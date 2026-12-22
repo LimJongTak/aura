@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   createAnnouncement,
   deleteAnnouncement,
@@ -54,7 +54,12 @@ export default function AdminAnnouncementsPage() {
               <div className="min-w-0">
                 <p className="font-bold text-foreground">{a.title}</p>
                 <p className="mt-1 line-clamp-2 text-xs text-muted">{a.content}</p>
-                <p className="mt-1.5 text-[11px] text-muted">{new Date(a.createdAt).toLocaleDateString("ko-KR")}</p>
+                <p className="mt-1.5 flex items-center gap-2 text-[11px] text-muted">
+                  <span>{new Date(a.createdAt).toLocaleDateString("ko-KR")}</span>
+                  <span className="flex items-center gap-1">
+                    <Eye size={12} /> 누적 조회 {a.viewCount.toLocaleString("ko-KR")}
+                  </span>
+                </p>
               </div>
               <div className="flex shrink-0 items-center gap-1">
                 <button onClick={() => setEditing(a)} className="text-muted hover:text-primary">

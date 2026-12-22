@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { getAnnouncement } from "@/lib/firestore/announcements";
+import { ArrowLeft, Eye } from "lucide-react";
+import { getAnnouncement, recordAnnouncementViewOncePerSession } from "@/lib/firestore/announcements";
 import type { Announcement } from "@/types/models";
 import { Card } from "@/components/ui/Card";
 
@@ -13,7 +13,16 @@ export default function AnnouncementDetailPage() {
   const [announcement, setAnnouncement] = useState<Announcement | null | undefined>(undefined);
 
   useEffect(() => {
-    getAnnouncement(params.id).then(setAnnouncement);
+    let cancelled = false;
+    // 조회수를 먼저 올린 뒤 읽어서, 방금 본 것까지 포함한 누적 조회수를 보여준다.
+    recordAnnouncementViewOncePerSession(params.id)
+      .catch(() => false)
+      .then(() => getAnnouncement(params.id))
+      .then((a) => !cancelled && setAnnouncement(a))
+      .catch(() => !cancelled && setAnnouncement(null));
+    return () => {
+      cancelled = true;
+    };
   }, [params.id]);
 
   return (
@@ -29,7 +38,13 @@ export default function AnnouncementDetailPage() {
       {announcement && (
         <Card className="mt-6">
           <h1 className="text-xl font-extrabold text-foreground sm:text-2xl">{announcement.title}</h1>
-          <p className="mt-2 text-xs text-muted">{new Date(announcement.createdAt).toLocaleDateString("ko-KR")}</p>
+          <p className="mt-2 flex items-center gap-2 text-xs text-muted">
+            <span>{new Date(announcement.createdAt).toLocaleDateString("ko-KR")}</span>
+            <span aria-hidden>·</span>
+            <span className="flex items-center gap-1">
+              <Eye size={13} /> 조회 {announcement.viewCount.toLocaleString("ko-KR")}
+            </span>
+          </p>
           <p className="mt-6 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">{announcement.content}</p>
         </Card>
       )}

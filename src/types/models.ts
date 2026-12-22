@@ -511,6 +511,8 @@ export interface Announcement {
   content: string;
   createdAt: number; // epoch ms
   updatedAt?: number;
+  /** 누적 조회수 — recordView Cloud Function만 올린다. 조회수 기능 전 공지는 필드가 없어 0부터 센다. */
+  viewCount: number;
 }
 
 /**

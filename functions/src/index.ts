@@ -1452,18 +1452,26 @@ export const getMyAccountStatus = onCall(async (request) => {
   return { status: "active" as const };
 });
 
-/** 사이트 방문(programId 없음)·프로그램 게시글 조회수를 1 올린다. 예전에는 규칙상 누구나 Firestore에
- *  직접 +1을 무제한으로 쓸 수 있어 통계를 부풀릴 수 있었다 — 이제 클라이언트는 쓰지 못하고 이 함수만
- *  IP별 한도 안에서 올린다. 학교 와이파이처럼 여러 명이 한 IP를 쓰는 경우를 고려해 넉넉히 잡고,
- *  한도를 넘거나 비공개 글이면 오류 없이 무시한다(통계일 뿐이라 화면을 막지 않는다). */
+/** 사이트 방문(id 없음)·프로그램 게시글(programId)·공지사항(announcementId) 조회수를 1 올린다. 예전에는
+ *  규칙상 누구나 Firestore에 직접 +1을 무제한으로 쓸 수 있어 통계를 부풀릴 수 있었다 — 이제 클라이언트는
+ *  쓰지 못하고 이 함수만 IP별 한도 안에서 올린다. 학교 와이파이처럼 여러 명이 한 IP를 쓰는 경우를 고려해
+ *  넉넉히 잡고, 한도를 넘거나 비공개·없는 글이면 오류 없이 무시한다(통계일 뿐이라 화면을 막지 않는다). */
 export const recordView = onCall(async (request) => {
-  const { programId } = (request.data ?? {}) as { programId?: unknown };
-  if (programId !== undefined && (typeof programId !== "string" || !/^[A-Za-z0-9_-]{1,64}$/.test(programId))) {
-    throw new HttpsError("invalid-argument", "programId 형식이 올바르지 않습니다.");
-  }
+  const { programId, announcementId } = (request.data ?? {}) as { programId?: unknown; announcementId?: unknown };
+  const validId = (v: unknown) => v === undefined || (typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v));
+  if (!validId(programId)) throw new HttpsError("invalid-argument", "programId 형식이 올바르지 않습니다.");
+  if (!validId(announcementId)) throw new HttpsError("invalid-argument", "announcementId 형식이 올바르지 않습니다.");
   const db = admin.firestore();
   // 통계 부풀리기 봇은 조용히 세지 않는다(오류를 내면 방문자 화면만 시끄러워진다).
   if (!(await appCheckPassed(request, "recordView"))) return { counted: false };
+
+  if (typeof announcementId === "string") {
+    if (!(await consumeRateLimit(request, "recordAnnouncementView", 300, 10 * 60))) return { counted: false };
+    const ref = db.collection("announcements").doc(announcementId);
+    if (!(await ref.get()).exists) return { counted: false };
+    await ref.update({ viewCount: admin.firestore.FieldValue.increment(1) });
+    return { counted: true };
+  }
 
   if (typeof programId === "string") {
     if (!(await consumeRateLimit(request, "recordProgramView", 300, 10 * 60))) return { counted: false };
@@ -3262,7 +3270,7 @@ const RATE_LIMIT_CATEGORIES = {
     recommended: "10분 20~30회",
     min: 5,
   },
-  visit: { label: "방문·조회수 집계", fns: ["recordVisit", "recordProgramView"], limit: 200, windowMinutes: 10, recommended: "10분 200~300회", min: 50 },
+  visit: { label: "방문·조회수 집계", fns: ["recordVisit", "recordProgramView", "recordAnnouncementView"], limit: 200, windowMinutes: 10, recommended: "10분 200~300회", min: 50 },
 } as const;
 type RateLimitCategory = keyof typeof RATE_LIMIT_CATEGORIES;
 

@@ -78,6 +78,7 @@ export const SECURITY_FN_LABELS: Record<string, string> = {
   recordView: "방문 집계",
   recordVisit: "방문 집계",
   recordProgramView: "프로그램 조회수",
+  recordAnnouncementView: "공지사항 조회수",
   downloadCertificate: "이수증 내려받기",
   certificateEmailCodes: "이수증 메일 인증번호",
   requireAdminAuth: "관리자 기능",

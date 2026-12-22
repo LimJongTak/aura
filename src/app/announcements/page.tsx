@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Megaphone } from "lucide-react";
+import { Eye, Megaphone } from "lucide-react";
 import { subscribeAnnouncements } from "@/lib/firestore/announcements";
 import type { Announcement } from "@/types/models";
 import { Card } from "@/components/ui/Card";
@@ -35,8 +35,11 @@ export default function AnnouncementsPage() {
             <Card className="transition hover:border-primary/40">
               <div className="flex items-start justify-between gap-3">
                 <p className="font-bold text-foreground">{a.title}</p>
-                <span className="shrink-0 text-xs text-muted">
-                  {new Date(a.createdAt).toLocaleDateString("ko-KR")}
+                <span className="flex shrink-0 items-center gap-2 text-xs text-muted">
+                  <span>{new Date(a.createdAt).toLocaleDateString("ko-KR")}</span>
+                  <span className="flex items-center gap-1">
+                    <Eye size={12} /> {a.viewCount.toLocaleString("ko-KR")}
+                  </span>
                 </span>
               </div>
               <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted">{a.content}</p>
