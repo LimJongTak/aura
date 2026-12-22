@@ -13,6 +13,15 @@ export async function uploadProgramFile(programId: string, file: File): Promise<
   return { name: file.name, url: await getDownloadURL(fileRef), path };
 }
 
+/** 관리자가 공지사항에 붙이는 이미지/첨부파일 → announcements/{announcementId}/{nanoid}-{filename} (공개 읽기). */
+export async function uploadAnnouncementFile(announcementId: string, file: File): Promise<ProgramFile> {
+  const path = `announcements/${announcementId}/${nanoid()}-${file.name}`;
+  const fileRef = ref(storage, path);
+  await uploadBytes(fileRef, file, { contentType: file.type || undefined });
+  return { name: file.name, url: await getDownloadURL(fileRef), path };
+}
+
+/** 게시글(프로그램·공지사항) 파일을 지운다. */
 export async function deleteProgramFile(file: ProgramFile): Promise<void> {
   try {
     await deleteObject(ref(storage, file.path));

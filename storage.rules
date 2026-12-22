@@ -74,6 +74,15 @@ service firebase.storage {
       allow delete: if isAdmin();
     }
 
+    // 공지사항 이미지·첨부파일: 프로그램 게시글과 같다 — 공개 안내물이라 누구나 읽고, 관리자만 올리고 지운다.
+    match /announcements/{announcementId}/{fileName} {
+      allow read: if true;
+      allow create, update: if isAdmin() &&
+        request.resource.size < 20 * 1024 * 1024 &&
+        !isActiveContent(request.resource.contentType);
+      allow delete: if isAdmin();
+    }
+
     // 외부인(비로그인) 신청서: submitExternalApplication Cloud Function이 형식·내용을 확인하고 Admin SDK로
     // 저장한다 — 아무도 직접 올리거나 덮어쓸 수 없고, 관리자만 열람·삭제한다.
     match /externalProgramApplications/{appId}/{fileName} {

@@ -8,7 +8,8 @@ import { ProgramContent } from "@/components/programs/ProgramContent";
 import { cn } from "@/lib/utils/cn";
 
 /** 본문 양식 버튼 — 누르면 소제목과 빈 항목이 커서 위치에 들어가 내용만 채우면 된다. */
-const CONTENT_SECTIONS = ["프로그램 개요", "일시", "장소", "프로그램 내용", "신청 방법", "문의처"];
+const PROGRAM_SECTIONS = ["프로그램 개요", "일시", "장소", "프로그램 내용", "신청 방법", "문의처"];
+const PROGRAM_PLACEHOLDER = "위의 버튼으로 양식을 넣고 내용을 채워주세요. (프로그램 개요, 일시·장소, 프로그램 내용, 문의처 등)";
 
 const sectionText = (name: string) => `■ ${name}\n- `;
 
@@ -34,7 +35,18 @@ const textareaClass =
 const chipClass =
   "inline-flex items-center gap-1 rounded-full border border-border bg-white px-3 py-1.5 text-xs font-semibold text-foreground transition hover:border-primary hover:text-primary";
 
-export function ProgramContentEditor({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** 프로그램 게시글·공지사항 본문 편집기. sections로 양식 버튼(소제목)을 바꿀 수 있다. */
+export function ProgramContentEditor({
+  value,
+  onChange,
+  sections = PROGRAM_SECTIONS,
+  placeholder = PROGRAM_PLACEHOLDER,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  sections?: string[];
+  placeholder?: string;
+}) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [preview, setPreview] = useState(false);
   const [tableOpen, setTableOpen] = useState(false);
@@ -61,8 +73,8 @@ export function ProgramContentEditor({ value, onChange }: { value: string; onCha
   }
 
   function insertAllSections() {
-    const text = CONTENT_SECTIONS.map(sectionText).join("\n\n");
-    insertBlock(text, sectionText(CONTENT_SECTIONS[0]).length);
+    const text = sections.map(sectionText).join("\n\n");
+    insertBlock(text, sectionText(sections[0]).length);
   }
 
   function resizeGrid(rows: number, cols: number) {
@@ -87,7 +99,7 @@ export function ProgramContentEditor({ value, onChange }: { value: string; onCha
           <FileText size={13} /> 기본 양식 전체
         </button>
         <span className="mx-0.5 h-4 w-px bg-border" />
-        {CONTENT_SECTIONS.map((name) => (
+        {sections.map((name) => (
           <button key={name} type="button" onClick={() => insertBlock(sectionText(name))} className={chipClass}>
             <Plus size={12} /> {name}
           </button>
@@ -151,7 +163,7 @@ export function ProgramContentEditor({ value, onChange }: { value: string; onCha
           onChange={(e) => onChange(e.target.value)}
           rows={16}
           className={textareaClass}
-          placeholder="위의 버튼으로 양식을 넣고 내용을 채워주세요. (프로그램 개요, 일시·장소, 프로그램 내용, 문의처 등)"
+          placeholder={placeholder}
         />
       )}
       <p className="text-[11px] text-muted">

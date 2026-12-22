@@ -513,6 +513,10 @@ export interface Announcement {
   updatedAt?: number;
   /** 누적 조회수 — recordView Cloud Function만 올린다. 조회수 기능 전 공지는 필드가 없어 0부터 센다. */
   viewCount: number;
+  /** 본문 위에 보이는 이미지(포스터 등) — 이 필드가 생기기 전 공지는 빈 배열로 읽는다. */
+  images: ProgramFile[];
+  /** 학생이 내려받는 첨부파일. */
+  attachments: ProgramFile[];
 }
 
 /**
