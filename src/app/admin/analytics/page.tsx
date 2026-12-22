@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { listAllVisitStats } from "@/lib/firestore/visits";
 import { bucketizeVisitStats, PERIOD_LABEL, type VisitPeriod } from "@/lib/utils/visitBuckets";
 import type { VisitStat } from "@/types/models";
@@ -57,7 +58,7 @@ export default function AdminAnalyticsPage() {
       </div>
 
       {stats === null ? (
-        <p className="py-16 text-center text-sm text-muted">불러오는 중...</p>
+        <CardStackSkeleton heights={["h-28", "h-80"]} />
       ) : (
         <>
           <Card className="mt-6">

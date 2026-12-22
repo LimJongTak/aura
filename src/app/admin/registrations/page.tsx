@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Search } from "lucide-react";
 import {
   approveEmailAccountRequest,
@@ -381,7 +382,7 @@ export default function AdminRegistrationsPage() {
 
         <Card className="mt-3 overflow-x-auto p-0">
           {logsLoading ? (
-            <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+            <TableSkeleton />
           ) : filteredLogs.length === 0 ? (
             <p className="p-8 text-center text-sm text-muted">
               {logs.length === 0 ? "아직 등록 시도 기록이 없습니다." : "조건에 맞는 기록이 없습니다."}

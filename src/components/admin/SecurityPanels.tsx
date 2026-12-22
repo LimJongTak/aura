@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { FirebaseError } from "firebase/app";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { getRateLimitConfig, setRateLimitConfig, type RateLimitConfig } from "@/lib/firestore/securityLogs";
 import { INCIDENT_STEPS, RATE_LIMIT_ADVICE, SUSPICION_RULES } from "@/lib/admin/securityManual";
 import { cn } from "@/lib/utils/cn";
@@ -59,7 +59,7 @@ export function RateLimitPanel() {
     );
   }
 
-  if (!config) return message ? <p className="text-sm text-danger">{message.text}</p> : <PageSpinner />;
+  if (!config) return message ? <p className="text-sm text-danger">{message.text}</p> : <CardStackSkeleton heights={["h-40", "h-56"]} />;
 
   return (
     <div className="space-y-5">

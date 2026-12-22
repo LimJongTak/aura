@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils/cn";
 
 // 마이페이지 콘솔 화면들이 함께 쓰는 작은 조각들.
@@ -37,13 +38,7 @@ export function ConsoleLoading({ error, onRetry }: { error: boolean; onRetry: ()
       </div>
     );
   }
-  return (
-    <div className="flex flex-col gap-3" aria-busy="true" aria-label="불러오는 중">
-      <div className="h-28 animate-pulse rounded-2xl bg-white" />
-      <div className="h-40 animate-pulse rounded-2xl bg-white" />
-      <div className="h-64 animate-pulse rounded-2xl bg-white" />
-    </div>
-  );
+  return <CardStackSkeleton heights={["h-28", "h-40", "h-64"]} />;
 }
 
 const MINI_STAT_TONE = {

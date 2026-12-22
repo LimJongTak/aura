@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { CalendarClock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -49,7 +50,7 @@ export default function AdminProgramsPage() {
         }
       />
 
-      {programs === null && <p className="py-16 text-center text-sm text-muted">불러오는 중...</p>}
+      {programs === null && <TableSkeleton className="mt-4" />}
 
       {programs !== null && programs.length === 0 && (
         <Card className="mt-6 flex flex-col items-center gap-2 py-14 text-center text-sm text-muted">

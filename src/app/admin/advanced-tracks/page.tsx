@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { ArrowDown, ArrowUp, Download, GripVertical, Pencil, Plus, Trash2, X } from "lucide-react";
 import {
   createAdvancedTrack,
@@ -364,7 +365,7 @@ function ApprovedStudentsSection() {
       </div>
 
       {loading ? (
-        <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+        <TableSkeleton />
       ) : rows.length === 0 ? (
         <p className="p-8 text-center text-sm text-muted">{semester || "선택한 학기"}에 승인된 중고급 이수 신청이 없어요.</p>
       ) : (

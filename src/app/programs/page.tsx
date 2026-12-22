@@ -6,6 +6,7 @@ import { CalendarClock, Check, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { ProgramListSkeleton } from "@/components/ui/Skeleton";
 import { visiblePages } from "@/components/admin/Pagination";
 import { NonCurricularBadge, PhaseBadge, ProgramTabs } from "@/components/programs/shared";
 import {
@@ -148,7 +149,7 @@ export default function ProgramsPage() {
         </div>
       </div>
 
-      {programs === null && !error && <p className="py-16 text-center text-sm text-muted">불러오는 중...</p>}
+      {programs === null && !error && <ProgramListSkeleton rows={PAGE_SIZE} />}
       {error && <p className="py-16 text-center text-sm text-danger">프로그램 목록을 불러오지 못했어요.</p>}
 
       {programs !== null && filtered.length === 0 && (

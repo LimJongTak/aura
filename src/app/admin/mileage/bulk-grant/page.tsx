@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { ChevronDown, ChevronUp, Download, Search, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -88,7 +89,7 @@ export default function AdminMileageBulkGrantPage() {
       />
 
       {dataLoading ? (
-        <p className="mt-10 text-center text-sm text-muted">불러오는 중...</p>
+        <div className="mt-6"><CardStackSkeleton heights={["h-40", "h-64"]} /></div>
       ) : (
         <div className="mt-6 flex flex-col gap-8">
           <CheckboxGrantSection

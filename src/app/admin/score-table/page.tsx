@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ConsolePageSkeleton } from "@/components/ui/Skeleton";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, RotateCcw, Save, Trash2 } from "lucide-react";
 import {
   listActivityStandards,
@@ -12,7 +13,6 @@ import { ACTIVITY_GROUPS, type ActivityGroup, type ActivityStandard } from "@/ty
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { cn } from "@/lib/utils/cn";
 
@@ -219,7 +219,7 @@ export default function AdminScoreTablePage() {
       </div>
     );
   }
-  if (!original) return <PageSpinner />;
+  if (!original) return <ConsolePageSkeleton />;
 
   return (
     <div className="max-w-5xl">

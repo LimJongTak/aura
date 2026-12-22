@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { ConsolePageSkeleton } from "@/components/ui/Skeleton";
 import { FirebaseError } from "firebase/app";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
 import {
   getSecurityOverview,
@@ -148,7 +148,7 @@ export default function AdminSecurityPage() {
 
       {error && <p className="rounded-xl bg-danger-light px-4 py-3 text-sm font-medium text-danger">{error}</p>}
       {!data || !summary ? (
-        <PageSpinner />
+        <ConsolePageSkeleton />
       ) : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">

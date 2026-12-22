@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { listActivityStandards, standardScoreLabel } from "@/lib/firestore/activityStandards";
 import { MILEAGE_SCORE_TABLE } from "@/lib/constants/mileageScoreTable";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 interface Row {
   group: string;
@@ -36,7 +37,7 @@ export function HomeScoreTable() {
   }, []);
 
   return (
-    <table className="w-full text-left text-xs sm:text-sm">
+    <table className="w-full text-left text-xs sm:text-sm" aria-busy={rows === null}>
       <thead>
         <tr className="border-b border-border bg-surface text-muted">
           <th className="px-5 py-3.5 font-semibold">구분</th>
@@ -46,11 +47,20 @@ export function HomeScoreTable() {
       </thead>
       <tbody>
         {rows === null ? (
-          <tr>
-            <td colSpan={3} className="px-5 py-10 text-center text-muted">
-              점수표를 불러오는 중…
-            </td>
-          </tr>
+          // 표 모양 그대로 빈 줄을 먼저 보여준다 (구분 / 세부 활동 / 마일리지 자리).
+          Array.from({ length: 8 }, (_, i) => (
+            <tr key={i} aria-hidden className="border-b border-border/70 last:border-0">
+              <td className="px-5 py-3">
+                <Skeleton className="h-3.5 w-16" />
+              </td>
+              <td className="px-5 py-3">
+                <Skeleton className={i % 3 === 0 ? "h-3.5 w-2/3" : i % 3 === 1 ? "h-3.5 w-1/2" : "h-3.5 w-3/5"} />
+              </td>
+              <td className="px-5 py-3">
+                <Skeleton className="ml-auto h-3.5 w-10" />
+              </td>
+            </tr>
+          ))
         ) : (
           rows.map((row, i) => (
             <tr key={i} className="border-b border-border/70 last:border-0">

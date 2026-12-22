@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { Select } from "@/components/ui/Input";
+import { Skeleton, SkeletonRegion } from "@/components/ui/Skeleton";
 import {
   getProgramsByIds,
   listMyProgramApplications,
@@ -98,7 +99,11 @@ export function NonCurricularPicker({
     return <p className="text-xs text-danger">비교과 프로그램 목록을 불러오지 못했어요. 새로고침해 주세요.</p>;
   }
   if (options === null) {
-    return <p className="text-xs text-muted">비교과 프로그램 목록을 불러오는 중…</p>;
+    return (
+      <SkeletonRegion label="비교과 프로그램 목록을 불러오는 중">
+        <Skeleton className="h-10 w-full rounded-xl" />
+      </SkeletonRegion>
+    );
   }
   if (options.length === 0) {
     return (

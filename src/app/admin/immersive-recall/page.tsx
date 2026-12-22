@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { Timestamp } from "firebase/firestore";
 import { Search } from "lucide-react";
@@ -240,7 +241,7 @@ export default function AdminImmersiveRecallPage() {
 
       {loadError && <p className="mt-6 text-sm font-medium text-danger">{loadError}</p>}
 
-      {!loadError && mileageApps === null && <p className="py-10 text-center text-sm text-muted">불러오는 중...</p>}
+      {!loadError && mileageApps === null && <TableSkeleton className="mt-6" />}
 
       {mileageApps !== null && (
         <>

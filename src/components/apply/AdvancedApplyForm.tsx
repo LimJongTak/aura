@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ChipsSkeleton, FormSkeleton } from "@/components/ui/Skeleton";
 import { Select } from "@/components/ui/Input";
 import {
   EMPTY_NON_CURRICULAR_PICK,
@@ -255,7 +256,7 @@ export function AdvancedApplyForm({
   }
 
   if (advancedPayments === null) {
-    return <p className="py-10 text-center text-sm text-muted">불러오는 중...</p>;
+    return <FormSkeleton fields={5} />;
   }
 
   if (advancedPayments.length > 0) {
@@ -362,7 +363,7 @@ export function AdvancedApplyForm({
 
           <div>
             <label className="mb-2 block text-xs font-semibold text-muted">내 트랙 선택 (이수 교과목 선택 기준)</label>
-            {tracks === null && <p className="text-xs text-muted">트랙 목록을 불러오는 중...</p>}
+            {tracks === null && <ChipsSkeleton />}
             {tracks !== null && tracks.length === 0 && (
               <p className="text-xs text-muted">등록된 트랙이 없습니다. 사업단에 문의해주세요.</p>
             )}

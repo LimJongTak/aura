@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { ProgramListSkeleton } from "@/components/ui/Skeleton";
 import { ProgramApplicationStatusBadge, ProgramMileageStatus } from "@/components/programs/shared";
 import {
   cancelProgramApplication,
@@ -67,7 +68,7 @@ export function MyProgramApplicationList({
     }
   }
 
-  if (apps === null) return <p className="py-16 text-center text-sm text-muted">불러오는 중...</p>;
+  if (apps === null) return <ProgramListSkeleton rows={4} />;
 
   if (apps.length === 0) {
     return (

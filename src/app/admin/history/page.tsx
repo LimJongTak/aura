@@ -1,6 +1,7 @@
 "use client";
 
 import { StorageFileLink } from "@/components/StorageFileLink";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpenCheck, Download, FileText, Search, Sparkles, Users2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -389,7 +390,7 @@ export default function AdminHistoryPage() {
           </p>
           {dataLoading ? (
             <Card className="mt-3">
-              <p className="text-sm text-muted">불러오는 중...</p>
+              <TableSkeleton rows={4} />
             </Card>
           ) : filteredMileage.length === 0 ? (
             <Card className="mt-3">
@@ -474,7 +475,7 @@ export default function AdminHistoryPage() {
           </div>
           {dataLoading ? (
             <Card className="mt-3">
-              <p className="text-sm text-muted">불러오는 중...</p>
+              <TableSkeleton rows={4} />
             </Card>
           ) : filteredAdvanced.length === 0 ? (
             <Card className="mt-3">
@@ -622,7 +623,7 @@ export default function AdminHistoryPage() {
           </p>
           {dataLoading ? (
             <Card className="mt-3">
-              <p className="text-sm text-muted">불러오는 중...</p>
+              <TableSkeleton rows={4} />
             </Card>
           ) : filteredEligibility.length === 0 ? (
             <Card className="mt-3">

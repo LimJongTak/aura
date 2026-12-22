@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Download, History, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -648,7 +649,7 @@ function MileageTab({
         {error && <p className="border-b border-border px-4 py-2 text-sm font-medium text-danger">{error}</p>}
 
         {loading ? (
-          <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">{semester}에 승인된 마일리지가 있는 학생이 없어요.</p>
         ) : (
@@ -995,7 +996,7 @@ function AdvancedTab({
         )}
 
         {loading ? (
-          <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">{semester}에 승인된 중고급 이수 신청이 없어요.</p>
         ) : (
@@ -1106,7 +1107,7 @@ function PaymentHistoryModal({
         </div>
 
         {payments === null ? (
-          <p className="mt-6 py-6 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton className="mt-6" />
         ) : payments.length === 0 ? (
           <p className="mt-6 py-6 text-center text-sm text-muted">지급 완료된 장학금이 없어요.</p>
         ) : (

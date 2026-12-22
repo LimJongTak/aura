@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { ConsolePageSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { Download, Search } from "lucide-react";
 import {
@@ -11,7 +12,6 @@ import { exportNonCurricularExcel } from "@/lib/excel/nonCurricularExport";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Pagination } from "@/components/admin/Pagination";
 import { nextSort, SortHeader, type SortDir, type SortState } from "@/components/admin/SortHeader";
@@ -129,7 +129,7 @@ export default function AdminNonCurricularPage() {
       </div>
     );
   }
-  if (!list) return <PageSpinner />;
+  if (!list) return <ConsolePageSkeleton />;
 
   const totalStudents = new Set(list.map((p) => p.studentId)).size;
   const totalPages = Math.max(1, Math.ceil(students.length / PAGE_SIZE));

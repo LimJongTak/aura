@@ -7,6 +7,7 @@ import { useStudentSession } from "@/lib/auth/useStudentSession";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
 import { Button } from "@/components/ui/Button";
 import { PageSpinner } from "@/components/ui/PageSpinner";
+import { FormSkeleton } from "@/components/ui/Skeleton";
 import { getStudent } from "@/lib/firestore/students";
 import type { Student } from "@/types/models";
 
@@ -97,7 +98,8 @@ export function RequireStudentLogin({
   }, [loading, user, student, router]);
 
   if (loading) {
-    return <PageSpinner />;
+    // 로그인 확인 동안 신청 폼이 들어올 자리를 먼저 보여준다.
+    return <FormSkeleton fields={4} />;
   }
 
   if (previewing) {

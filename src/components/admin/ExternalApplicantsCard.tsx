@@ -1,6 +1,7 @@
 "use client";
 
 import { StorageFileLink } from "@/components/StorageFileLink";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { useMemo, useState } from "react";
 import { Download, Eye, Pencil, ShieldCheck, Trash2, X } from "lucide-react";
 import { ApplicantEditForm, type EditField } from "@/components/admin/ApplicantEditForm";
@@ -218,7 +219,7 @@ export function ExternalApplicantsCard({
       {error && <p className="px-4 pt-3 text-sm font-medium text-danger">{error}</p>}
 
       {apps === null ? (
-        <p className="py-10 text-center text-sm text-muted">불러오는 중...</p>
+        <TableSkeleton />
       ) : filtered.length === 0 ? (
         <p className="py-10 text-center text-sm text-muted">외부인 신청자가 없어요.</p>
       ) : (

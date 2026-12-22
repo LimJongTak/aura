@@ -10,6 +10,7 @@ import {
 } from "@/lib/firestore/externalApplications";
 import { Button } from "@/components/ui/Button";
 import { RecaptchaNotice } from "@/components/ui/RecaptchaNotice";
+import { ProgramDetailSkeleton } from "@/components/ui/Skeleton";
 import { Input, Select } from "@/components/ui/Input";
 import { NonCurricularBadge, PhaseBadge } from "@/components/programs/shared";
 import { ProgramContent } from "@/components/programs/ProgramContent";
@@ -151,7 +152,7 @@ export default function ProgramDetailPage() {
         )}
       </div>
 
-      {program === undefined && <p className="mt-16 text-center text-sm text-muted">불러오는 중...</p>}
+      {program === undefined && <ProgramDetailSkeleton />}
       {program === null && <p className="mt-16 text-center text-sm text-muted">존재하지 않거나 비공개된 프로그램이에요.</p>}
 
       {program && (

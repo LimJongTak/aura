@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Download, Plus, Search, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -143,7 +144,7 @@ export default function AdminPrivacyConsentsPage() {
             </div>
 
             {dataLoading ? (
-              <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+              <TableSkeleton />
             ) : filtered.length === 0 ? (
               <p className="p-8 text-center text-sm text-muted">등록된 동의자가 없습니다.</p>
             ) : (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Ban, CheckCircle2, Download, FileBadge, Pencil, RotateCcw, Search, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -276,7 +277,7 @@ export default function AdminCertificatesPage() {
         </div>
 
         {certs === null ? (
-          <p className="py-12 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton />
         ) : filtered.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted">발급된 이수증이 없어요.</p>
         ) : (

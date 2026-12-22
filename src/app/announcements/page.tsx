@@ -6,6 +6,7 @@ import { ChevronRight, Eye, Megaphone, Paperclip, Search } from "lucide-react";
 import { announcementPreview, isNewAnnouncement, subscribeAnnouncements } from "@/lib/firestore/announcements";
 import type { Announcement } from "@/types/models";
 import { Input } from "@/components/ui/Input";
+import { BoardListSkeleton } from "@/components/ui/Skeleton";
 import { visiblePages } from "@/components/admin/Pagination";
 import { cn } from "@/lib/utils/cn";
 
@@ -60,7 +61,7 @@ export default function AnnouncementsPage() {
       </div>
 
       <div className="mt-4 border-t-2 border-primary">
-        {announcements === null && <p className="py-16 text-center text-sm text-muted">불러오는 중...</p>}
+        {announcements === null && <BoardListSkeleton rows={PAGE_SIZE} />}
 
         {announcements !== null && filtered.length === 0 && (
           <div className="flex flex-col items-center gap-2 border-b border-border py-16 text-center text-sm text-muted">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import { Download, Search } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -170,7 +171,7 @@ export default function AdminAdvancedCompletersPage() {
 
       {loadError && <p className="mt-6 text-sm font-medium text-danger">{loadError}</p>}
 
-      {!loadError && payments === null && <p className="py-10 text-center text-sm text-muted">불러오는 중...</p>}
+      {!loadError && payments === null && <TableSkeleton className="mt-6" />}
 
       {payments !== null && (
         <>

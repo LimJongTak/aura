@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { AdvancedApplyForm } from "@/components/apply/AdvancedApplyForm";
 import { RequireStudentLogin } from "@/components/auth/RequireStudentLogin";
+import { FormSkeleton } from "@/components/ui/Skeleton";
 
 export default function ApplyAdvancedPage() {
   return (
@@ -18,7 +19,7 @@ export default function ApplyAdvancedPage() {
         에서 지금 상태로 이수요건이 성립하는지 먼저 확인해볼 수 있습니다.
       </div>
       <div className="mt-4">
-        <Suspense fallback={<p className="py-10 text-center text-sm text-muted">불러오는 중...</p>}>
+        <Suspense fallback={<FormSkeleton fields={5} />}>
           <RequireStudentLogin>
             {(student, { isPreview }) => <AdvancedApplyForm student={student} isPreview={isPreview} />}
           </RequireStudentLogin>

@@ -1,6 +1,7 @@
 "use client";
 
 import { StorageFileLink } from "@/components/StorageFileLink";
+import { TableSkeleton, ConsolePageSkeleton } from "@/components/ui/Skeleton";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -8,7 +9,6 @@ import { ArrowLeft, Bell, ClipboardList, Download, ExternalLink, Eye, Pencil, Tr
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { NonCurricularBadge, PhaseBadge, ProgramApplicationStatusBadge } from "@/components/programs/shared";
 import {
   deleteProgram,
@@ -167,7 +167,7 @@ export default function AdminProgramDetailPage() {
     }
   }
 
-  if (program === undefined) return <PageSpinner label="불러오는 중..." />;
+  if (program === undefined) return <ConsolePageSkeleton />;
   if (program === null) return <p className="py-16 text-center text-sm text-muted">존재하지 않는 프로그램이에요.</p>;
 
   const sessionLabel = (sid: string) => `${program.sessions.find((s) => s.id === sid)?.round ?? "?"}회차`;
@@ -384,7 +384,7 @@ export default function AdminProgramDetailPage() {
         {error && <p className="px-4 pt-3 text-sm font-medium text-danger">{error}</p>}
 
         {apps === null ? (
-          <p className="py-12 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton />
         ) : filtered.length === 0 ? (
           <p className="py-12 text-center text-sm text-muted">신청자가 없어요.</p>
         ) : (

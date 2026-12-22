@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AdvancedApplyForm } from "@/components/apply/AdvancedApplyForm";
 import { useStudentConsole } from "@/components/mypage/StudentConsoleData";
 import { StudentPageHeader } from "@/components/mypage/ui";
+import { FormSkeleton } from "@/components/ui/Skeleton";
 
 export default function MyAdvancedApplyPage() {
   const { student, isPreview, reload } = useStudentConsole();
@@ -22,7 +23,7 @@ export default function MyAdvancedApplyPage() {
           </>
         }
       />
-      <Suspense fallback={<p className="py-10 text-center text-sm text-muted">불러오는 중...</p>}>
+      <Suspense fallback={<FormSkeleton fields={5} />}>
         <AdvancedApplyForm student={student} isPreview={isPreview} onSubmitted={reload} />
       </Suspense>
     </div>

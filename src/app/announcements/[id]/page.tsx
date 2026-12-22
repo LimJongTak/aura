@@ -12,6 +12,7 @@ import {
 } from "@/lib/firestore/announcements";
 import type { Announcement } from "@/types/models";
 import { Button } from "@/components/ui/Button";
+import { ArticleSkeleton } from "@/components/ui/Skeleton";
 
 const formatDate = (ms: number) =>
   new Date(ms).toLocaleDateString("ko-KR", { year: "numeric", month: "2-digit", day: "2-digit" }).replace(/\.$/, "");
@@ -53,7 +54,7 @@ export default function AnnouncementDetailPage() {
         </Link>
       </p>
 
-      {announcement === undefined && <p className="py-20 text-center text-sm text-muted">불러오는 중...</p>}
+      {announcement === undefined && <ArticleSkeleton />}
 
       {announcement === null && (
         <div className="py-20 text-center">

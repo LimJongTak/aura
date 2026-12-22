@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TableSkeleton } from "@/components/ui/Skeleton";
 import Link from "next/link";
 import { Download, Eye, Pencil, Search, ShieldAlert, UserX } from "lucide-react";
 import { deleteStudent, listAllStudents, upsertStudent } from "@/lib/firestore/students";
@@ -238,7 +239,7 @@ export default function AdminStudentsPage() {
 
       <Card className="mt-4 overflow-x-auto p-0">
         {dataLoading ? (
-          <p className="p-8 text-center text-sm text-muted">불러오는 중...</p>
+          <TableSkeleton rows={8} cols={6} />
         ) : filtered.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">조건에 맞는 학생이 없습니다.</p>
         ) : (

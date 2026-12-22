@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Card } from "@/components/ui/Card";
+import { CardStackSkeleton } from "@/components/ui/Skeleton";
 import { subscribeAdvancedTracks } from "@/lib/firestore/advancedTracks";
 import { getTrackCompletion, subjectCompletionKey } from "@/lib/firestore/trackCompletions";
 import { ackTrackCompletion, getTrackCompletionAck, getTrackCompletionVersion } from "@/lib/firestore/trackCompletionNotifications";
@@ -68,7 +69,9 @@ export function TrackCompletionSection({ student, isPreview }: { student: Studen
       </p>
 
       {loading || tracks === null ? (
-        <p className="mt-3 p-6 text-center text-sm text-muted">불러오는 중...</p>
+        <div className="mt-3">
+          <CardStackSkeleton heights={["h-36", "h-36"]} />
+        </div>
       ) : tracks.length === 0 ? (
         <Card className="mt-3">
           <p className="text-sm text-muted">등록된 트랙이 아직 없습니다. 사업단에 문의해주세요.</p>

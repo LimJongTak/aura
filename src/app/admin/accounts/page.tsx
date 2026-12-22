@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { ConsolePageSkeleton } from "@/components/ui/Skeleton";
 import { FirebaseError } from "firebase/app";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
-import { PageSpinner } from "@/components/ui/PageSpinner";
 import { useAdminUser } from "@/lib/auth/useAdminUser";
 import {
   createAdminAccount,
@@ -97,7 +97,7 @@ export default function AdminAccountsPage() {
     );
   }
 
-  if (!accounts || !access) return <PageSpinner />;
+  if (!accounts || !access) return <ConsolePageSkeleton />;
 
   const myIpAllowed = access.allowedIps.includes(access.myIp);
 
