@@ -102,7 +102,7 @@ export const ADMIN_NAV: AdminNavCategory[] = [
     icon: GraduationCap,
     items: [
       { href: "/admin/advanced-tracks", label: "트랙 · 신청 관리", icon: BookOpen, description: "트랙과 등급별 이수 교과목 목록", keywords: "교과목 과목 몰입형" },
-      { href: "/admin/advanced-completers", label: "이수자 명단", icon: Award, description: "중고급 이수 장학금을 받은 학생", keywords: "중급 고급 장학금" },
+      { href: "/admin/advanced-completers", label: "이수자 명단", icon: Award, description: "중고급 이수 승인 학생과 장학금 지급 여부", keywords: "중급 고급 장학금 미지급 승인" },
       { href: "/admin/certificates", label: "이수증 관리", icon: FileBadge, description: "이수증 발급과 내려받기 조건", keywords: "발급 번호 pdf" },
     ],
   },
